@@ -85,6 +85,32 @@ Si alguien olvida su contraseña, el propietario abre su usuario y usa **Restabl
 - **iPhone (Safari):** Compartir → *Agregar a inicio*.
 - **Computadora (Chrome o Edge):** ícono de instalar en la barra de direcciones.
 
+## Ambientes LIVE (producción) y PRUEBA
+
+El mismo `index.html` sirve para los dos ambientes. El sistema detecta en cuál está por la dirección web:
+
+| Dirección | Ambiente | Base de datos |
+|---|---|---|
+| `kpl-agro.vercel.app` o un dominio propio | **LIVE** | La de producción (`SUPABASE_URL`) |
+| Cualquier otra dirección `*.vercel.app` (ramas y vistas previas), `localhost` o el archivo abierto en la computadora | **PRUEBA** | La de prueba (`SUPABASE_URL_PRUEBA`), o modo demostración si está vacía |
+
+En PRUEBA aparece una franja naranja **"AMBIENTE DE PRUEBA"** y el título de la pestaña empieza con `[PRUEBA]`. En **Configuración → Nube** se ve en qué ambiente estás.
+
+### Preparación (una sola vez)
+1. **Base de prueba en Supabase:** crea un segundo proyecto (por ejemplo `KPL PRUEBA`) en la misma cuenta del cliente. El plan gratis permite dos. Haz los mismos pasos que en producción: ejecutar `schema.sql` y `verificar.sql`, configurar el acceso, crear el usuario `bjsoftware` e instalar la función `usuarios`.
+2. **Claves de prueba:** pega la URL y la clave anon de ese proyecto en `SUPABASE_URL_PRUEBA` y `SUPABASE_ANON_KEY_PRUEBA` de `index.html`. Mientras estén vacías, PRUEBA funciona en modo demostración, con datos de ejemplo guardados solo en ese navegador.
+3. **Rama de prueba en GitHub:** crea la rama `prueba` a partir de `main`. Vercel publica cada rama en su propia dirección, por ejemplo `kpl-agro-git-prueba-<equipo>.vercel.app`, sin configurar nada.
+4. **Dominio propio (opcional):** si algún día producción usa otra dirección que termine en `vercel.app`, agrégala a `HOSTS_LIVE`.
+
+### Cómo subir cambios sin afectar producción
+1. Sube los archivos nuevos a la rama **`prueba`**.
+2. Abre la dirección de prueba de Vercel (en el proyecto: **Deployments** → la de la rama `prueba`) y prueba todo ahí.
+3. Si el cambio incluye un `schema.sql` nuevo, ejecútalo **primero en la base de prueba**.
+4. Cuando todo esté bien, pasa los cambios a producción: en GitHub, **Pull request** de `prueba` → `main` y **Merge**. Vercel actualiza LIVE solo.
+5. Si había `schema.sql` nuevo, ejecútalo en la base de producción justo antes del merge.
+
+Las vistas previas de Vercel pueden pedir iniciar sesión en Vercel (**Deployment Protection**). Para que el cliente también pruebe, desactívalo para las vistas previas en **Settings → Deployment Protection**, o compártele un enlace de acceso.
+
 ## Funciones opcionales
 
 En **Configuración → Funciones**, el cliente activa solo lo que va a usar. Lo desactivado se oculta del menú y de los formularios, y los datos ya guardados se conservan.
