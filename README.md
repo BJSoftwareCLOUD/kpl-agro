@@ -125,6 +125,28 @@ El sistema lleva la contabilidad por **partida doble automática**: cada factura
 
 Todo se puede imprimir, ver en PDF o descargar en Excel.
 
+### Plan de cuentas KAANAPALI y centros de costo
+
+El sistema trae dos planes de cuentas. Se elige en **Configuración → Contabilidad**:
+
+- **Plan básico del sistema** (29 cuentas): el que viene por defecto.
+- **Plan KAANAPALI (cliente)**: 368 cuentas, 29 subcentros de costo en 8 grupos, reglas por cuenta (centro de costo obligatorio, opcional o no aplica; centros permitidos; origen propio o comprado) y homologación preliminar con los anexos y casillas de la DGII.
+
+Cómo funciona:
+- Los asientos automáticos usan **roles** (caja, bancos, cuentas por cobrar locales o de exportación, venta de exportación de producto comprado, costo, ITBIS, etc.). Cada plan indica qué cuenta corresponde a cada rol, y se pueden cambiar en *Configuración → Contabilidad → Cuentas de los asientos automáticos*.
+- Al cambiar de plan, todos los asientos automáticos se regeneran con el plan nuevo, incluidos los meses anteriores. Las facturas, compras e inventario no se tocan.
+- Los asientos manuales se pasan con una tabla de equivalencias que se revisa antes de aplicar. Cada línea guarda su cuenta original, así que se puede volver al plan anterior y los números quedan idénticos.
+- Con el plan KAANAPALI:
+  - Las ventas, costos e inventarios se separan por **origen** (producción propia o comprado), según la ficha del producto.
+  - Las ventas a la **subsidiaria de EE. UU.** van a las cuentas de partes relacionadas: hay que marcar al cliente como "Parte relacionada".
+  - Cada línea lleva el **centro de costo** que exige su cuenta.
+  - Los gastos y los asientos manuales piden la cuenta, el centro y el origen cuando la cuenta lo exige.
+- Reportes nuevos en *Estados financieros*:
+  - **Estado de resultados por centro de costo**: filtro por centro o grupo.
+  - **Por centro de costo**: ingresos, costos, gastos y resultado de cada centro.
+  - **Casillas DGII**: saldos agrupados por anexo y casilla, de forma preliminar.
+- La homologación con la DGII es **preliminar**: la contable debe verificarla con los formularios oficiales de cada ejercicio.
+
 **Para empezar en producción:**
 1. Registra el **asiento de apertura** (Libro diario → Asientos manuales → Nuevo asiento → "Apertura") con los saldos reales de caja, bancos, activos fijos, préstamos y capital.
 2. Si el inventario inicial se cargó con un arqueo, abre ese arqueo (Arqueo de inventario → Historial) y marca **"Contabilizar como inventario inicial"**, para que cuente como capital y no como ganancia.
