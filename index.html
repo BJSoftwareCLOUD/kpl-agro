@@ -99,6 +99,8 @@ h3{font-size:1rem;font-weight:700}
 .login-form{display:flex;align-items:flex-start;justify-content:center;padding:clamp(14px,3vh,36px) 24px;overflow-y:auto;min-height:0}
 .login-form form{margin:auto 0}
 .login-form form{width:min(400px,100%);display:grid;gap:12px}
+.amb-prueba{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:9999;background:#E5672A;color:#fff;font:700 .72rem/1 var(--font);letter-spacing:.06em;padding:5px 14px;border-radius:0 0 10px 10px;box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;white-space:nowrap}
+body.prueba{box-shadow:inset 0 3px 0 #E5672A}
 .first{min-height:100%;display:grid;place-items:center;padding:24px;background:var(--bg)}
 .first-card{width:min(440px,100%);background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:28px;display:grid;gap:12px;box-shadow:var(--shadow)}
 .demo-users{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
@@ -623,6 +625,17 @@ select.input.pg-size{height:32px;width:auto;padding:0 8px;font-size:.82rem;margi
 const SUPABASE_URL = "https://sptljtbilpqidqiliaoh.supabase.co";      // Ej.: "https://abcdxyz.supabase.co"
 const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNwdGxqdGJpbHBxaWRxaWxpYW9oIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ5MzAxOTEsImV4cCI6MjExMDUwNjE5MX0.raZt4qDaJh-FO72-yUgzqEZr6SGUK0kZJCjPHLHlZ-E"; // Clave pública: "sb_publishable_..." (o la "anon" antigua, que empieza con eyJ). NUNCA la secreta.
 
+/* ---------- Ambientes: LIVE (producción) y PRUEBA ----------
+   El sistema decide solo según la dirección web:
+   · LIVE: las direcciones de producción de abajo y cualquier dominio propio.
+   · PRUEBA: cualquier otra dirección de Vercel (ramas de prueba), localhost o el archivo abierto en la computadora.
+   PRUEBA usa su propia base de Supabase; si se deja vacía, trabaja en modo demostración (datos solo en ese navegador).
+   Así un mismo index.html sirve para los dos ambientes y lo que se prueba nunca toca producción. */
+const HOSTS_LIVE = ["kpl-agro.vercel.app"];              // agrega aquí el dominio propio si algún día se usa uno en vercel.app
+const SUPABASE_URL_PRUEBA = "";                          // Ej.: "https://xyzprueba.supabase.co"
+const SUPABASE_ANON_KEY_PRUEBA = "";
+const AMBIENTE = (() => { const h = location.hostname || ""; if (!h || h === "localhost" || h.startsWith("127.") || h.endsWith(".local")) return "prueba"; if (HOSTS_LIVE.includes(h)) return "live"; if (h.endsWith(".vercel.app")) return "prueba"; return "live"; })();
+
 /* ---------------- Utilidades ---------------- */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -638,7 +651,8 @@ const fmtCache = {};
 function money(n, cur = "DOP") {
   const k = cur;
   fmtCache[k] ||= new Intl.NumberFormat(cur === "USD" ? "en-US" : "es-DO", { style: "currency", currency: cur, minimumFractionDigits: 2 });
-  return fmtCache[k].format(+n || 0);
+  const t = fmtCache[k].format(+n || 0);
+  return cur === "USD" ? t.replace("$", "US$") : t;
 }
 const short = n => { n = +n || 0; const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(1).replace(".0", "") + " M" : a >= 1e3 ? (n / 1e3).toFixed(a >= 1e4 ? 0 : 1).replace(".0", "") + " k" : Math.round(n) + ""; };
 const qty = n => new Intl.NumberFormat("es-DO", { maximumFractionDigits: 2 }).format(+n || 0);
@@ -711,7 +725,8 @@ const cloud = {
   cfg() {
     const s = lsGet("sb");
     if (s && s.url && s.key) return s;
-    return SUPABASE_URL && SUPABASE_ANON_KEY ? { url: SUPABASE_URL, key: SUPABASE_ANON_KEY } : null;
+    const [u, k] = AMBIENTE === "live" ? [SUPABASE_URL, SUPABASE_ANON_KEY] : [SUPABASE_URL_PRUEBA, SUPABASE_ANON_KEY_PRUEBA];
+    return u && k ? { url: u, key: k } : null;
   },
   async init() {
     const c = this.cfg(); if (!c) return false;
@@ -1084,7 +1099,12 @@ async function restoreSession() {
 const cliente = id => store.get("clientes", id) || { nombre: "Cliente eliminado" };
 const proveedor = id => store.get("proveedores", id) || { nombre: "Proveedor eliminado" };
 const producto = id => store.get("productos", id);
+const tasaDe = d => d?.moneda === "USD" ? (+d.tasa || store.config.tasa) : 1;
 const toDOP = d => d.moneda === "USD" ? r2(d.total * (d.tasa || store.config.tasa)) : d.total;
+const monP = p => p?.monedaPrecio === "USD" ? "USD" : "DOP";
+const precioDOP = p => monP(p) === "USD" ? r2((+p.precio || 0) * store.config.tasa) : (+p.precio || 0);
+const precioTxt = p => money(p.precio, monP(p));
+const saldoCompraDOP = c => r2(saldoCompra(c) * tasaDe(c));
 const subDOP = d => d.moneda === "USD" ? r2(d.subtotal * (d.tasa || store.config.tasa)) : d.subtotal;
 const ventasOK = () => store.all("ventas").filter(v => v.estado !== "Anulada");
 const comprasOK = () => store.all("compras").filter(v => v.estado !== "Anulada");
@@ -1220,8 +1240,8 @@ async function lotesDevolver(asig, cant) {
 /* Listas de precios */
 const listaDe = c => feat("listas") && c?.listaId ? store.get("listas", c.listaId) : null;
 function precioPara(p, { kind, cur, tasa, clienteId }) {
-  if (kind === "compra") return p.costo;
-  const L = listaDe(cliente(clienteId)); let base = p.precio, mon = "DOP";
+  if (kind === "compra") { const t = +tasa || store.config.tasa; return cur === "USD" ? r2(p.costo / t) : p.costo; }
+  const L = listaDe(cliente(clienteId)); let base = p.precio, mon = monP(p);
   if (L && L.precios?.[p.id] != null && L.precios[p.id] !== "") { base = +L.precios[p.id]; mon = L.moneda || "DOP"; }
   if (mon === cur) return r2(base);
   const t = +tasa || store.config.tasa; return cur === "USD" ? r2(base / t) : r2(base * t);
@@ -1362,7 +1382,7 @@ function pager(name, sizes = [10, 25, 50]) {
 /* Visor de imágenes táctil: pellizcar, doble toque, rueda y arrastre */
 function lightbox(p) {
   const lb = document.createElement("div"); lb.className = "lightbox";
-  lb.innerHTML = `<div class="zoom"><button aria-label="Alejar" data-z="-">−</button><button aria-label="Acercar" data-z="+">+</button></div><button class="x" aria-label="Cerrar">×</button>${p.foto ? `<img src="${p.foto}" alt="${esc(p.nombre)}" draggable="false">` : art(p, true)}<div class="cap"><b>${esc(p.nombre)}</b><small>${esc(p.sku)} · ${esc(p.unidad)} · ${money(p.precio)}</small></div>`;
+  lb.innerHTML = `<div class="zoom"><button aria-label="Alejar" data-z="-">−</button><button aria-label="Acercar" data-z="+">+</button></div><button class="x" aria-label="Cerrar">×</button>${p.foto ? `<img src="${p.foto}" alt="${esc(p.nombre)}" draggable="false">` : art(p, true)}<div class="cap"><b>${esc(p.nombre)}</b><small>${esc(p.sku)} · ${esc(p.unidad)} · ${precioTxt(p)}</small></div>`;
   document.body.append(lb);
   const img = lb.querySelector("img, svg.big"); let sc = 1, tx = 0, ty = 0; const pts = new Map(); let startD = 0, startSc = 1, last = null, lastTap = 0;
   const apply = () => { sc = Math.min(5, Math.max(1, sc)); if (sc === 1) { tx = 0; ty = 0; } img.style.transform = `translate(${tx}px,${ty}px) scale(${sc})`; };
@@ -1475,7 +1495,7 @@ function render() {
 }
 
 /* ---------------- Login ---------------- */
-const APP_VERSION = "2026.12.01-1";
+const APP_VERSION = "2026.12.12-1";
 const VENDOR = { nombre: "SP BJ SOFTWARE", instagram: "@bjsoftware", telefono: "849-473-3173" };
 /* Logo de BJ Software: hexágono con cubo */
 const bjHex = (size = 40) => `<svg viewBox="0 0 64 64" width="${size}" height="${size}" role="img" aria-label="BJ Software"><polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" fill="none" stroke="#F28C1B" stroke-width="5" stroke-linejoin="round"/><polygon points="32,19 43.5,25.5 32,32 20.5,25.5" fill="#FFB65C"/><polygon points="20.5,25.5 32,32 32,45 20.5,38.5" fill="#F59B2E"/><polygon points="43.5,25.5 32,32 32,45 43.5,38.5" fill="#DB720C"/></svg>`;
@@ -1780,12 +1800,12 @@ VIEWS.productos = el => {
       out.innerHTML = `<div class="pgrid">${list.map(p => `<article class="pcard" style="${p.activo === false ? "opacity:.55" : ""}">
         <button class="ph" data-zoom="${p.id}" aria-label="Ampliar foto de ${esc(p.nombre)}">${photo(p)}<span class="sku">${esc(p.sku)}</span></button>
         <div class="bd"><div><b>${esc(p.nombre)}</b><div class="small muted">${esc(p.categoria)} · ${esc(p.unidad)}</div></div>
-        <div class="meta"><span class="price num">${money(p.precio)}</span>${heat(p)}</div>${showCost ? `<div class="tiny muted">Costo ${money(p.costo)} · margen ${p.precio ? ((p.precio - p.costo) / p.precio * 100).toFixed(0) : 0}%</div>` : ""}</div>
+        <div class="meta"><span class="price num">${precioTxt(p)}</span>${heat(p)}</div>${showCost ? `<div class="tiny muted">Costo ${money(p.costo)} · margen ${precioDOP(p) ? ((precioDOP(p) - p.costo) / precioDOP(p) * 100).toFixed(0) : 0}%</div>` : ""}</div>
         ${editable || canAdj ? `<div class="ft">${editable ? `<button class="btn sm" data-edit="${p.id}">${ic("i-edit")}Editar</button>` : ""}${canAdj && !esServicio(p) ? `<button class="btn sm" data-adj="${p.id}" title="Ajustar existencia">${ic("i-adjust")}Ajustar</button>` : ""}</div>` : ""}</article>`).join("")}</div>${pg.html(all.length)}`;
     } else {
       out.innerHTML = `<div class="tbl-wrap"><table class="t cards"><thead><tr><th>Producto</th><th>Categoría</th><th>Unidad</th>${showCost ? `<th class="r">Costo</th>` : ""}<th class="r">Precio</th><th>Existencia</th>${editable || canAdj ? "<th></th>" : ""}</tr></thead><tbody>
       ${list.map(p => `<tr><td class="full"><div class="cell-main"><button class="thumb" data-zoom="${p.id}" aria-label="Ampliar foto">${photo(p)}</button><span><b>${esc(p.nombre)}</b><small>${esc(p.sku)}${p.activo === false ? " · inactivo" : ""}</small></span></div></td>
-      <td data-l="Categoría">${esc(p.categoria)}</td><td data-l="Unidad">${esc(p.unidad)}</td>${showCost ? `<td class="n" data-l="Costo">${money(p.costo)}</td>` : ""}<td class="n" data-l="Precio"><b>${money(p.precio)}</b></td><td data-l="Existencia">${heat(p)}</td>
+      <td data-l="Categoría">${esc(p.categoria)}</td><td data-l="Unidad">${esc(p.unidad)}</td>${showCost ? `<td class="n" data-l="Costo">${money(p.costo)}</td>` : ""}<td class="n" data-l="Precio"><b>${precioTxt(p)}</b></td><td data-l="Existencia">${heat(p)}</td>
       ${editable || canAdj ? `<td class="row-acts-cell"><div class="row-acts">${canAdj && !esServicio(p) ? `<button class="btn sm icon" data-adj="${p.id}" title="Ajustar existencia" aria-label="Ajustar existencia">${ic("i-adjust")}</button>` : ""}${editable ? `<button class="btn sm icon" data-edit="${p.id}" title="Editar" aria-label="Editar">${ic("i-edit")}</button>` : ""}</div></td>` : ""}</tr>`).join("")}</tbody></table></div>${pg.html(all.length)}`;
     }
   };
@@ -1793,7 +1813,7 @@ VIEWS.productos = el => {
   bindExport(el, () => { const sc = can("finanzas.ver") || canEditProducts();
     const cols = [{ h: "SKU" }, { h: "Producto" }, { h: "Categoría" }, { h: "Unidad" }, ...(sc ? [{ h: "Costo", r: 1 }] : []), { h: "Precio", r: 1 }, { h: "Existencia", r: 1 }, { h: "Mínimo", r: 1 }, { h: "Estado" }, ...(sc ? [{ h: "Valor al costo", r: 1 }] : [])];
     const est = p => p.activo === false ? "Inactivo" : p.stock <= 0 ? "Agotado" : p.stock <= p.minimo ? "Stock bajo" : "Disponible";
-    const row = (p, raw) => [p.sku, p.nombre, p.categoria, p.unidad, ...(sc ? [raw ? p.costo : money(p.costo)] : []), raw ? p.precio : money(p.precio), raw ? p.stock : qty(p.stock), raw ? p.minimo : qty(p.minimo), est(p), ...(sc ? [raw ? r2(Math.max(0, p.stock) * p.costo) : money(Math.max(0, p.stock) * p.costo)] : [])];
+    const row = (p, raw) => [p.sku, p.nombre, p.categoria, p.unidad, ...(sc ? [raw ? p.costo : money(p.costo)] : []), raw ? p.precio : precioTxt(p), ...(raw ? [monP(p)] : []), raw ? p.stock : qty(p.stock), raw ? p.minimo : qty(p.minimo), est(p), ...(sc ? [raw ? r2(Math.max(0, p.stock) * p.costo) : money(Math.max(0, p.stock) * p.costo)] : [])];
     const val = cur.reduce((a, p) => a + Math.max(0, p.stock) * p.costo, 0);
     return { tab: "productos", file: "listado-productos", heading: "Listado de productos", title: "Productos", period: filtroTxt([f.q && "Búsqueda: " + f.q, f.cat, f.stock === "bajo" ? "Stock bajo" : f.stock === "agotado" ? "Agotados" : ""]),
       kpis: [["Productos", String(cur.length)], ["Con stock bajo", String(cur.filter(p => p.stock > 0 && p.stock <= p.minimo).length)], ["Agotados", String(cur.filter(p => p.stock <= 0).length)], ...(sc ? [["Valor al costo", money(val)]] : [])], note: "",
@@ -1829,7 +1849,7 @@ function productForm(p) {
     <label class="field"><span>Ilustración</span><select class="input" name="forma">${[["aji", "Ají alargado"], ["morron", "Morrón"], ["bote", "Frasco o botella"], ["caja", "Caja"], ["servicio", "Servicio"]].map(([v, t]) => `<option value="${v}" ${p.forma === v ? "selected" : ""}>${t}</option>`).join("")}</select></label></div>
     <datalist id="dl-cat">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist><datalist id="dl-uni">${units.map(c => `<option value="${esc(c)}">`).join("")}</datalist>
     <div class="grid g4 keep2"><label class="field"><span>Costo (RD$)</span><input class="input" name="costo" type="number" step="0.01" min="0" value="${p.costo}"></label>
-    <label class="field"><span>Precio de venta (RD$)</span><input class="input" name="precio" type="number" step="0.01" min="0" value="${p.precio}"></label>
+    <label class="field"><span>Precio de venta</span><div style="display:flex;gap:6px"><input class="input" name="precio" type="number" step="0.01" min="0" value="${p.precio}" style="flex:1;min-width:0"><select class="input" name="monedaPrecio" style="width:92px" aria-label="Moneda del precio"><option value="DOP" ${monP(p) === "DOP" ? "selected" : ""}>RD$</option><option value="USD" ${monP(p) === "USD" ? "selected" : ""}>US$</option></select></div></label>
     <label class="field" data-solo-inv><span>Existencia actual</span><input class="input" name="stock" type="number" step="0.01" value="${p.stock || 0}" readonly tabindex="-1" style="background:var(--surface-2)" title="La existencia sube con las compras y se corrige con un arqueo"></label>
     <label class="field" data-solo-inv><span>Stock mínimo</span><input class="input" name="minimo" type="number" step="1" min="0" value="${p.minimo}"></label></div>
     <p class="small muted" data-solo-inv style="margin:-4px 0 0">${ic("i-box").replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} La existencia <b>sube con las compras</b> y se corrige con un <b>arqueo de inventario</b>${can("inventario.ajustar") && !nuevo ? ` (o con el botón “Ajustar” de este producto)` : ""}. ${nuevo ? "Para cargar el inventario inicial, haz un arqueo después de crear tus productos." : ""}</p>
@@ -1851,9 +1871,9 @@ function productForm(p) {
     if (nuevo && p.tipo === "Servicio") { if (F.categoria.value === "Ajíes frescos") F.categoria.value = "Servicios"; if (/^Caja/.test(F.unidad.value)) F.unidad.value = "Servicio"; F.forma.value = "servicio"; F.forma.dispatchEvent(new Event("change", { bubbles: true })); }
     syncTipo(); };
   syncTipo();
-  const margin = () => { const c = +F.costo.value, pr = +F.precio.value; m.$("[data-margin]").textContent = pr ? `Margen: ${((pr - c) / pr * 100).toFixed(1)}% · ganancia por unidad ${money(pr - c)} · en dólares ≈ ${money(pr / store.config.tasa, "USD")}` : ""; };
-  F.costo.oninput = F.precio.oninput = margin; margin();
-  const peso = () => { const w = +F.pesoKg.value; m.$("[data-peso]").textContent = w ? `Cada ${F.unidad.value || "unidad"} pesa ${qty(w)} kg (${qty(r2(w / LB))} lb). Precio por libra ≈ ${money((+F.precio.value || 0) / (w / LB))} · por kilo ≈ ${money((+F.precio.value || 0) / w)}` : "Con el peso puedes vender por libra o kilo y calcular el peso de los embarques."; };
+  const margin = () => { const c = +F.costo.value, usd = F.monedaPrecio.value === "USD", t = store.config.tasa, pr = usd ? (+F.precio.value || 0) * t : +F.precio.value; m.$("[data-margin]").textContent = pr ? `Margen: ${((pr - c) / pr * 100).toFixed(1)}% · ganancia por unidad ${money(pr - c)} · ${usd ? `en pesos ≈ ${money(pr)} (tasa ${qty(t)})` : `en dólares ≈ ${money(pr / t, "USD")}`}` : ""; };
+  F.costo.oninput = F.precio.oninput = margin; F.monedaPrecio.onchange = () => { margin(); peso(); }; margin();
+  const peso = () => { const w = +F.pesoKg.value; m.$("[data-peso]").textContent = w ? `Cada ${F.unidad.value || "unidad"} pesa ${qty(w)} kg (${qty(r2(w / LB))} lb). Precio por libra ≈ ${money((+F.precio.value || 0) / (w / LB), F.monedaPrecio.value)} · por kilo ≈ ${money((+F.precio.value || 0) / w, F.monedaPrecio.value)}` : "Con el peso puedes vender por libra o kilo y calcular el peso de los embarques."; };
   F.pesoKg.oninput = F.unidad.oninput = peso; F.precio.addEventListener("input", peso); peso();
   const refreshPrev = () => { m.$(".prev").innerHTML = photo({ ...p, ...formData(F), foto: p.foto }); };
   F.addEventListener("change", e => { if (e.target.name === "color" || e.target.name === "forma") refreshPrev(); });
@@ -1869,12 +1889,13 @@ function productForm(p) {
     if (!requireFields(F, ["nombre", "sku", "costo", "precio"])) return;
     const d = formData(F); d.sku = d.sku.toUpperCase(); guardarCtas(p, d);
     if (store.all("productos").some(x => x.sku === d.sku && x.id !== p.id)) { F.sku.classList.add("err"); return toast("Ya existe un producto con ese SKU.", "err"); }
-    if (d.precio < d.costo && !confirm("El precio es menor que el costo. ¿Guardar de todos modos?")) return;
+    if (precioDOP(d) < d.costo && !confirm("El precio es menor que el costo. ¿Guardar de todos modos?")) return;
+    if (d.monedaPrecio !== "USD") delete d.monedaPrecio;
     const o = { ...p, ...d, tipo: p.tipo, stock: nuevo ? 0 : p.stock, foto: p.foto };
     if (o.tipo === "Servicio") { o.stock = 0; o.minimo = 0; }
     ["pesoKg", "pesoBrutoKg"].forEach(k => o[k] = o[k] === "" ? 0 : +o[k]);
     const old = store.get("productos", p.id); store.put("productos", o);
-    audit(nuevo ? "Creó" : "Modificó", "Productos", `${o.nombre}${old && (old.precio !== o.precio || old.costo !== o.costo) ? ` · precio ${money(old.precio)} → ${money(o.precio)}, costo ${money(old.costo)} → ${money(o.costo)}` : ""}`);
+    audit(nuevo ? "Creó" : "Modificó", "Productos", `${o.nombre}${old && (old.precio !== o.precio || old.costo !== o.costo) ? ` · precio ${precioTxt(old)} → ${precioTxt(o)}, costo ${money(old.costo)} → ${money(o.costo)}` : ""}`);
     m.close(); route(); toast(nuevo ? "Producto creado" : "Cambios guardados");
   });
 }
@@ -1979,7 +2000,7 @@ function docEditor(kind) {
     if (kind === "cotizacion") d.valida = addDays(today(), 15);
     if (ctx.edit) { editing = store.get(K.col, ctx.edit); if (editing) d = JSON.parse(JSON.stringify(editing)); }
     if (kind === "venta" && ctx.editVenta) { editing = store.get("ventas", ctx.editVenta); if (editing) { d = JSON.parse(JSON.stringify(editing)); d.ncfTipo ||= ""; } }
-    if (ctx.fromCot) { fromCot = store.get("cotizaciones", ctx.fromCot); if (fromCot) Object.assign(d, { clienteId: fromCot.clienteId, tipo: fromCot.tipo, moneda: fromCot.moneda, tasa: fromCot.tasa, itbisPct: fromCot.itbisPct, notas: fromCot.notas, lineas: JSON.parse(JSON.stringify(fromCot.lineas)) }); }
+    if (ctx.fromCot) { fromCot = store.get("cotizaciones", ctx.fromCot); if (fromCot) Object.assign(d, { clienteId: fromCot.clienteId, tipo: fromCot.tipo, moneda: fromCot.moneda, tasa: fromCot.tasa, ambas: !!fromCot.ambas, itbisPct: fromCot.itbisPct, notas: fromCot.notas, lineas: JSON.parse(JSON.stringify(fromCot.lineas)) }); }
     if (ctx.fromCompraProd) { const p = producto(ctx.fromCompraProd); if (p) d.lineas.push({ productoId: p.id, nombre: p.nombre, unidad: p.unidad, pesoKg: p.pesoKg || 0, cant: Math.max(1, p.minimo * 2 - p.stock), precio: p.costo }); }
     const num = editing ? editing.num : store.next(K.col, K.start);
     const nTxt = editing || !cloud.on ? "#" + num : "nueva (el número se asigna al guardar)";
@@ -1996,8 +2017,9 @@ function docEditor(kind) {
         <label class="field span2"><span>${isSale ? "Cliente" : "Proveedor"}</span><div style="display:flex;gap:6px"><select class="input" name="party"><option value="">Selecciona ${isSale ? "un cliente" : "un proveedor"}</option>${parties().map(p => `<option value="${p.id}" ${d[K.key] === p.id ? "selected" : ""}>${esc(p.nombre)}${p.tipo === "Exportación" ? " (exportación)" : ""}</option>`).join("")}</select><button class="btn icon" style="height:42px;width:42px;flex:none" data-newparty title="Nuevo ${isSale ? "cliente" : "proveedor"}" aria-label="Nuevo">${ic("i-plus")}</button></div></label>
         <label class="field"><span>Fecha</span><input class="input" type="date" name="fecha" value="${d.fecha}"></label>
         ${isSale ? `<div class="field"><span>Tipo de venta</span><div class="seg" data-tipo><button type="button" data-v="Local" class="${d.tipo === "Local" ? "on" : ""}">Local</button><button type="button" data-v="Exportación" class="${d.tipo === "Exportación" ? "on" : ""}">${ic("i-globe").replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} Exportación</button></div></div>
-        <label class="field"><span>Moneda</span><select class="input" name="moneda"><option value="DOP" ${d.moneda === "DOP" ? "selected" : ""}>Pesos (RD$)</option><option value="USD" ${d.moneda === "USD" ? "selected" : ""}>Dólares (US$)</option></select></label>
-        <label class="field" data-tasa><span>Tasa US$ → RD$</span><input class="input" type="number" step="0.01" name="tasa" value="${d.tasa}"></label>` : `<label class="field"><span>Comprobante del proveedor (NCF)</span><input class="input" name="documento" value="${esc(d.documento || "")}" placeholder="B0100000000"></label>`}
+` : `<label class="field"><span>Comprobante del proveedor (NCF)</span><input class="input" name="documento" value="${esc(d.documento || "")}" placeholder="B0100000000"></label>`}
+        <label class="field"><span>Moneda</span><select class="input" name="moneda"><option value="DOP" ${d.moneda !== "USD" ? "selected" : ""}>Pesos (RD$)</option><option value="USD" ${d.moneda === "USD" ? "selected" : ""}>Dólares (US$)</option></select></label>
+        <label class="field" data-tasa><span>Tasa US$ → RD$</span><input class="input" type="number" step="0.01" name="tasa" value="${d.tasa || cfg.tasa}"></label>
         ${kind === "venta" && feat("ncf") ? `<label class="field"><span>Comprobante fiscal</span><select class="input" name="ncfTipo" ${editing?.ncf ? "disabled title='La factura ya tiene NCF asignado. Para cambiar el comprobante, anúlala y emite una nueva.'" : ""}><option value="" ${!d.ncfTipo ? "selected" : ""}>Sin comprobante fiscal</option>${ncfOpts().map(t => `<option value="${t}" ${d.ncfTipo === t ? "selected" : ""}>${t} · ${NCF_TIPOS[t]}</option>`).join("")}</select></label>` : ""}
         ${kind === "cotizacion" ? `<label class="field"><span>Válida hasta</span><input class="input" type="date" name="valida" value="${d.valida}"></label>` : `<div class="field"><span>Condición de pago</span><div class="seg" data-cond><button type="button" data-v="Contado" class="${d.condicion === "Contado" ? "on" : ""}">Contado</button><button type="button" data-v="Crédito" class="${d.condicion === "Crédito" ? "on" : ""}">Crédito</button></div></div>`}
         ${kind !== "cotizacion" ? `<label class="field" data-metodo><span>Forma de pago</span><select class="input" name="metodo">${PAGOS.map(x => `<option ${d.metodo === x ? "selected" : ""}>${x}</option>`).join("")}</select></label>` : ""}
@@ -2011,6 +2033,7 @@ function docEditor(kind) {
       <section class="panel"><label class="field"><span>${kind === "cotizacion" ? "Condiciones y notas para el cliente" : "Notas"}</span><textarea class="input" name="notas" rows="3" placeholder="${kind === "cotizacion" ? "Tiempo de entrega, Incoterm (FOB, CIF), forma de pago…" : kind === "venta" ? "Instrucciones de entrega…" : "Calidad recibida, observaciones…"}">${esc(d.notas || "")}</textarea></label></section>
     </div>
     <aside class="sum"><section class="panel"><header><h2>Resumen</h2></header><div class="totals" data-totals></div>
+      ${isSale ? `<label class="switch" style="margin-top:12px"><input type="checkbox" data-ambas ${d.ambas ? "checked" : ""}> Mostrar el total también en la otra moneda (pantalla e impresión)</label>` : ""}
       <label class="field" style="margin-top:14px"><span>Impuesto</span><select class="input" name="itbisPct">${[[18, "ITBIS 18%"], [16, "ITBIS 16%"], [0, "Exento (0%)"]].map(([v, t]) => `<option value="${v}" ${+d.itbisPct === v ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       <div class="grid" style="margin-top:16px;gap:8px"><button class="btn ${kind === "venta" ? "hot" : "pri"}" style="height:48px;font-size:1rem" data-save>${ic("i-check")}${editing ? "Guardar cambios" : K.save}</button><a class="btn ghost" href="#${K.back}">Cancelar</a></div></section>
       ${kind === "venta" ? `<p class="small muted" style="margin:0 4px">Las ventas de exportación suelen ir exentas de ITBIS y en dólares. La tasa queda guardada en la factura para los reportes en pesos.</p>` : ""}</aside></div>`;
@@ -2018,7 +2041,7 @@ function docEditor(kind) {
     const head = $("[data-head]", el);
     const cur = () => d.moneda || "DOP";
     const syncHead = () => {
-      if (isSale) $("[data-tasa]", el).style.display = d.moneda === "USD" ? "" : "none";
+      $("[data-tasa]", el).style.display = d.moneda === "USD" || d.ambas ? "" : "none";
       if (kind === "venta") $("[data-vence]", el).style.display = d.condicion === "Crédito" ? "" : "none";
       if (kind !== "cotizacion") $("[data-metodo]", el).style.display = d.condicion === "Contado" ? "" : "none";
       if (kind === "compra") { const di = head.querySelector("[name=documento]"); if (di) { const sin = !!store.get("proveedores", d.proveedorId)?.sinNCF; di.disabled = sin; di.placeholder = sin ? "No aplica: proveedor sin comprobante" : "B0100000000"; if (sin) { di.value = ""; d.documento = ""; } } }
@@ -2029,7 +2052,7 @@ function docEditor(kind) {
       d.subtotal = r2(d.lineas.reduce((a, l) => a + (+l.cant || 0) * (+l.precio || 0), 0)); d.itbis = r2(d.subtotal * (+d.itbisPct || 0) / 100); d.total = r2(d.subtotal + d.itbis);
       const kg = kgOf(d.lineas);
       $("[data-totals]", el).innerHTML = `<div><span class="muted">Subtotal</span><span>${money(d.subtotal, cur())}</span></div><div><span class="muted">${+d.itbisPct ? "ITBIS " + d.itbisPct + "%" : "Exento de ITBIS"}</span><span>${money(d.itbis, cur())}</span></div>
-        <div class="grand"><span>Total</span><span>${money(d.total, cur())}</span></div>${cur() === "USD" ? `<div class="small muted"><span>Equivale a</span><span>${money(d.total * (+d.tasa || 0))}</span></div>` : ""}
+        <div class="grand"><span>Total</span><span>${money(d.total, cur())}</span></div>${cur() === "USD" || d.ambas ? `<div class="small muted"><span>Equivale a${cur() === "USD" ? "" : ` (tasa ${qty(+d.tasa || cfg.tasa)})`}</span><span>${cur() === "USD" ? money(d.total * (+d.tasa || cfg.tasa)) : money(r2(d.total / (+d.tasa || cfg.tasa)), "USD")}</span></div>` : ""}
         ${kg && feat("unidades") ? `<div class="small muted"><span>Peso neto</span><span>${pesoTxt(kg)}</span></div>` : ""}
         ${kind === "venta" && can("finanzas.ver") ? `<div class="small muted"><span>Ganancia estimada</span><span>${money(subDOP(d) - d.lineas.reduce((a, l) => a + (+l.cant || 0) * (producto(l.productoId)?.costo || 0), 0))}</span></div>` : ""}`;
       $("[data-count]", el).textContent = d.lineas.length ? d.lineas.length + (d.lineas.length === 1 ? " producto" : " productos") : "";
@@ -2078,6 +2101,7 @@ function docEditor(kind) {
     $("[data-tipo]", el)?.addEventListener("click", e => { const b = e.target.closest("button"); if (b) setTipo(b.dataset.v); });
     $("[data-cond]", el)?.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; d.condicion = b.dataset.v; $$("[data-cond] button", el).forEach(x => x.classList.toggle("on", x === b)); syncHead(); });
     $("[name=itbisPct]", el).onchange = e => { d.itbisPct = +e.target.value; totals(); };
+    $("[data-ambas]", el)?.addEventListener("change", e => { d.ambas = e.target.checked; if (!d.tasa) d.tasa = cfg.tasa; syncHead(); totals(); });
     $("[name=notas]", el).oninput = e => d.notas = e.target.value;
     $("[data-newparty]", el).onclick = () => partyForm(K.party, null, saved => { const sel = head.querySelector("[name=party]"); sel.insertAdjacentHTML("beforeend", `<option value="${saved.id}">${esc(saved.nombre)}</option>`); sel.value = saved.id; sel.dispatchEvent(new Event("change", { bubbles: true })); });
     $("[data-add]", el).onclick = () => picker(kind, d, cur(), () => drawLines());
@@ -2092,7 +2116,7 @@ function picker(kind, d, cur, done) {
   const draw = () => {
     const n = norm(q); const list = store.all("productos").filter(p => p.activo !== false && (cat === "Todos" || p.categoria === cat) && (!n || norm(p.nombre + " " + p.sku).includes(n)));
     m.$("[data-g]").innerHTML = list.map(p => { const inDoc = d.lineas.filter(l => l.productoId === p.id).reduce((a, l) => a + (+l.cant || 0), 0); const out = kind === "venta" && !esServicio(p) && p.stock + ((d._ef || {})[p.id] || 0) <= 0;
-      return `<button class="pick" data-p="${p.id}" ${out ? "disabled" : ""}>${inDoc ? `<span class="qty">${qty(inDoc)}</span>` : ""}<span class="ph">${photo(p)}</span><span class="bd"><b>${esc(p.nombre)}</b><small>${money(priceFor(p), kind === "compra" ? "DOP" : cur)} · ${out ? "Agotado" : "Stock " + qty(p.stock)}</small></span></button>`; }).join("") || `<div class="empty">Sin productos con ese filtro.</div>`;
+      return `<button class="pick" data-p="${p.id}" ${out ? "disabled" : ""}>${inDoc ? `<span class="qty">${qty(inDoc)}</span>` : ""}<span class="ph">${photo(p)}</span><span class="bd"><b>${esc(p.nombre)}</b><small>${money(priceFor(p), cur)} · ${out ? "Agotado" : "Stock " + qty(p.stock)}</small></span></button>`; }).join("") || `<div class="empty">Sin productos con ese filtro.</div>`;
     m.$("[data-n]").textContent = d.lineas.length ? `${d.lineas.length} en el documento` : "Toca un producto para agregarlo";
   };
   m.$("[data-q]").oninput = e => { q = e.target.value; draw(); };
@@ -2148,8 +2172,9 @@ async function saveDoc(kind, d, { editing, fromCot }) {
     } else if (kind === "compra") {
       const c = { ...d, usuario: S.user.nombre, estado: d.condicion === "Contado" ? "Pagada" : "Pendiente" };
       c.pagos = d.condicion === "Contado" ? [{ fecha: c.fecha, monto: c.total, metodo: d.metodo || "Efectivo", usuario: S.user.nombre }] : []; c.pagado = d.condicion === "Contado" ? c.total : 0;
-      delete c.moneda; delete c.tasa; delete c.tipo; delete c.emb; if (c.condicion === "Crédito") delete c.metodo;
-      await moverStock(c.lineas.map(l => ({ id: l.productoId, delta: l.cant, costo: l.precio })));
+      if (c.moneda !== "USD") { delete c.moneda; delete c.tasa; } else c.tasa = +c.tasa || store.config.tasa;
+      delete c.tipo; delete c.emb; if (c.condicion === "Crédito") delete c.metodo;
+      await moverStock(c.lineas.map(l => ({ id: l.productoId, delta: l.cant, costo: r2(l.precio * tasaDe(c)) })));
       c.num = await nextNum("compras", 501);
       if (feat("lotes")) c.lineas.forEach((l, i) => { if (esServicio(producto(l.productoId))) return; const lote = store.put("lotes", { codigo: `L${(l.cosecha || c.fecha).replace(/-/g, "").slice(2)}-${c.num}-${i + 1}`, productoId: l.productoId, finca: l.finca || proveedor(c.proveedorId).nombre, cosecha: l.cosecha || c.fecha, fecha: c.fecha, compraId: c.id || "", compraNum: c.num, proveedorId: c.proveedorId, cantidad: l.cant, disponible: l.cant }, true); l.loteId = lote.id; l.lote = lote.codigo; });
       store.put("compras", c);
@@ -2285,17 +2310,17 @@ function abonoForm(v) {
 }
 function compraDetail(c) {
   const p = proveedor(c.proveedorId); const pagos = pagosCompra(c); const sal = saldoCompra(c);
-  const m = modal({ title: "Compra #" + c.num, size: "wide", body: `<div style="display:flex;gap:8px;margin-bottom:12px">${estadoChip(c.estado)}<span class="chip plain">${esc(c.condicion)}${c.metodo ? " · " + esc(c.metodo) : ""}</span></div>
+  const m = modal({ title: "Compra #" + c.num, size: "wide", body: `<div style="display:flex;gap:8px;margin-bottom:12px">${estadoChip(c.estado)}${c.moneda === "USD" ? `<span class="chip plain info">US$ · tasa ${qty(c.tasa)}</span>` : ""}<span class="chip plain">${esc(c.condicion)}${c.metodo ? " · " + esc(c.metodo) : ""}</span></div>
     <dl class="dl"><dt>Proveedor</dt><dd>${esc(p.nombre)}</dd><dt>Fecha</dt><dd>${fdate(c.fecha)}</dd><dt>Comprobante</dt><dd>${esc(c.documento || "—")}</dd><dt>Registró</dt><dd>${esc(c.usuario)}</dd>${c.notas ? `<dt>Notas</dt><dd style="font-weight:400">${esc(c.notas)}</dd>` : ""}</dl>${linesTable(c)}
-    ${c.estado !== "Anulada" ? `<h3 style="margin:18px 0 8px">Pagos al proveedor</h3>${pagos.length ? `<div class="tbl-wrap"><table class="t"><tbody>${pagos.map((x, i) => `<tr><td>${fdate(x.fecha)}</td><td>${esc(x.metodo)}${x.referencia ? ` · <span class="muted">${esc(x.referencia)}</span>` : ""}</td><td class="muted">${esc(x.usuario || "")}</td><td class="n"><b>${money(x.monto)}</b></td>${can("anular") ? `<td class="n" style="width:44px"><button class="btn sm icon ghost danger" data-delpago="${i}" title="Eliminar este pago" aria-label="Eliminar este pago">${ic("i-trash")}</button></td>` : ""}</tr>`).join("")}</tbody></table></div>` : `<p class="muted small" style="margin:0">Sin pagos registrados.</p>`}
-    <p style="text-align:right;margin:8px 0 0">Pagado: <b>${money(pagadoCompra(c))}</b> · Saldo pendiente: <b class="${sal > 0 ? "down" : "up"}">${money(sal)}</b></p>` : ""}`,
+    ${c.estado !== "Anulada" ? `<h3 style="margin:18px 0 8px">Pagos al proveedor</h3>${pagos.length ? `<div class="tbl-wrap"><table class="t"><tbody>${pagos.map((x, i) => `<tr><td>${fdate(x.fecha)}</td><td>${esc(x.metodo)}${x.referencia ? ` · <span class="muted">${esc(x.referencia)}</span>` : ""}</td><td class="muted">${esc(x.usuario || "")}</td><td class="n"><b>${money(x.monto, c.moneda)}</b></td>${can("anular") ? `<td class="n" style="width:44px"><button class="btn sm icon ghost danger" data-delpago="${i}" title="Eliminar este pago" aria-label="Eliminar este pago">${ic("i-trash")}</button></td>` : ""}</tr>`).join("")}</tbody></table></div>` : `<p class="muted small" style="margin:0">Sin pagos registrados.</p>`}
+    <p style="text-align:right;margin:8px 0 0">Pagado: <b>${money(pagadoCompra(c), c.moneda)}</b> · Saldo pendiente: <b class="${sal > 0 ? "down" : "up"}">${money(sal, c.moneda)}</b>${c.moneda === "USD" ? ` <small class="muted">(tasa ${qty(c.tasa)} · ${money(saldoCompraDOP(c))})</small>` : ""}</p>` : ""}`,
     foot: `${can("anular") && c.estado !== "Anulada" ? `<button class="btn danger" data-anular style="margin-right:auto">Anular</button>` : ""}${c.estado !== "Anulada" && sal > 0 && can("pagos") ? `<button class="btn pri" data-pagar>${ic("i-cash")}Registrar pago</button>` : ""}<button class="btn" data-print>${ic("i-print")}Imprimir</button>` });
   m.$("[data-print]").onclick = () => printDoc("compra", c);
   $$("[data-delpago]", m.el).forEach(bt => bt.onclick = async () => {
     const i = +bt.dataset.delpago, x = pagosCompra(c)[i]; const caja = store.all("cajas").find(k => k.fecha === x.fecha);
-    if (!await confirmBox(`Se eliminará el pago de <b>${money(x.monto)}</b> (${esc(x.metodo || "")}, ${fdate(x.fecha)}) y la compra volverá a tener ese saldo pendiente.${caja && x.metodo === "Efectivo" ? `<br><br><b>Atención:</b> la caja del ${fdate(x.fecha)} ya fue cerrada; su cuadre cambiará.` : ""}`, { ok: "Eliminar pago", danger: true, title: "Eliminar pago" })) return;
+    if (!await confirmBox(`Se eliminará el pago de <b>${money(x.monto, c.moneda)}</b> (${esc(x.metodo || "")}, ${fdate(x.fecha)}) y la compra volverá a tener ese saldo pendiente.${caja && x.metodo === "Efectivo" ? `<br><br><b>Atención:</b> la caja del ${fdate(x.fecha)} ya fue cerrada; su cuadre cambiará.` : ""}`, { ok: "Eliminar pago", danger: true, title: "Eliminar pago" })) return;
     c.pagos = pagosCompra(c).filter((_, k) => k !== i); c.pagado = pagadoCompra(c); c.estado = saldoCompra(c) > .01 ? "Pendiente" : "Pagada"; if (c.estado === "Pendiente") delete c.pagadaEl;
-    store.put("compras", c); audit("Eliminó pago", "Compras", `${money(x.monto)} (${x.metodo || ""}, ${x.fecha}) de la compra #${c.num}`); m.close(); route(); toast("Pago eliminado"); compraDetail(c);
+    store.put("compras", c); audit("Eliminó pago", "Compras", `${money(x.monto, c.moneda)} (${x.metodo || ""}, ${x.fecha}) de la compra #${c.num}`); m.close(); route(); toast("Pago eliminado"); compraDetail(c);
   });
   m.$("[data-pagar]")?.addEventListener("click", () => { m.close(); pagoCompraForm(c); });
   m.$("[data-anular]")?.addEventListener("click", async () => {
@@ -2310,8 +2335,8 @@ function compraDetail(c) {
 
 function pagoCompraForm(c) {
   const sal = saldoCompra(c);
-  const m = modal({ title: "Registrar pago · Compra #" + c.num, size: "narrow", body: `<form class="grid" data-f><p class="muted" style="margin:0">${esc(proveedor(c.proveedorId).nombre)} · Total ${money(c.total)} · Saldo pendiente: <b>${money(sal)}</b></p>
-    <label class="field"><span>Monto (RD$)</span><input class="input" type="number" step="0.01" min="0" name="monto" value="${sal}"></label>
+  const m = modal({ title: "Registrar pago · Compra #" + c.num, size: "narrow", body: `<form class="grid" data-f><p class="muted" style="margin:0">${esc(proveedor(c.proveedorId).nombre)} · Total ${money(c.total, c.moneda)} · Saldo pendiente: <b>${money(sal, c.moneda)}</b></p>
+    <label class="field"><span>Monto (${c.moneda === "USD" ? "US$" : "RD$"})</span><input class="input" type="number" step="0.01" min="0" name="monto" value="${sal}"></label>
     <label class="field"><span>Método</span><select class="input" name="metodo">${["Transferencia", "Efectivo", "Cheque", "Tarjeta"].map(x => `<option>${x}</option>`).join("")}</select></label>
     <label class="field"><span>Referencia (opcional)</span><input class="input" name="referencia" placeholder="No. de transferencia o cheque"></label>
     <label class="field"><span>Fecha</span><input class="input" type="date" name="fecha" value="${today()}"></label></form>`, foot: `<button class="btn" data-close>Cancelar</button><button class="btn pri" data-save>Registrar pago</button>` });
@@ -2321,8 +2346,8 @@ function pagoCompraForm(c) {
     d.usuario = S.user.nombre; if (!d.referencia) delete d.referencia;
     c.pagos = [...pagosCompra(c), d]; c.pagado = pagadoCompra(c);
     if (saldoCompra(c) <= .01) { c.estado = "Pagada"; c.pagadaEl = d.fecha; }
-    store.put("compras", c); audit("Pagó", "Compras", `${money(d.monto)} en ${d.metodo} a la compra #${c.num}${c.estado === "Pagada" ? " (saldada)" : ` · saldo ${money(saldoCompra(c))}`}`);
-    m.close(); route(); toast(c.estado === "Pagada" ? "Compra saldada" : "Pago registrado · saldo " + money(saldoCompra(c)));
+    store.put("compras", c); audit("Pagó", "Compras", `${money(d.monto, c.moneda)} en ${d.metodo} a la compra #${c.num}${c.estado === "Pagada" ? " (saldada)" : ` · saldo ${money(saldoCompra(c), c.moneda)}`}`);
+    m.close(); route(); toast(c.estado === "Pagada" ? "Compra saldada" : "Pago registrado · saldo " + money(saldoCompra(c), c.moneda));
   };
 }
 
@@ -2454,7 +2479,7 @@ function printDoc(kind, d) {
   const title = { venta: d.ncf ? (d.ncf.startsWith("B01") || d.ncf.startsWith("E31") ? "Factura de crédito fiscal" : d.ncf.startsWith("B16") || d.ncf.startsWith("E46") ? "Factura de exportación" : "Factura de consumo") : "Factura", cotizacion: "Cotización", compra: "Orden de compra", orden: "Orden de trabajo", nota: "Nota de crédito" }[kind]; const cur = d.moneda || "DOP";
   const body = kind === "orden" ? `<table><thead><tr><th>Producto</th><th class="r">Cantidad</th><th>Listo</th></tr></thead><tbody>${d.lineas.map(l => `<tr><td>${esc(l.nombre)}</td><td class="r">${qty(l.cant)}</td><td>☐</td></tr>`).join("")}</tbody></table>`
     : `<table><thead><tr><th>Descripción</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">Total</th></tr></thead><tbody>${d.lineas.map(l => `<tr><td>${esc(l.nombre)} <span style="color:#666">· ${esc(l.unidad || "")}</span></td><td class="r">${lineQty(l)}</td><td class="r">${money(uvPrice(l), cur)}</td><td class="r">${money(l.cant * l.precio, cur)}</td></tr>`).join("")}</tbody></table>
-      <div class="tot"><div><span>Subtotal</span><span>${money(d.subtotal, cur)}</span></div><div><span>${+d.itbisPct ? "ITBIS " + d.itbisPct + "%" : "Exento de ITBIS"}</span><span>${money(d.itbis, cur)}</span></div><div class="g"><span>Total</span><span>${money(d.total, cur)}</span></div>${cur === "USD" ? `<div style="font-size:9pt;color:#555"><span>Tasa ${d.tasa}</span><span>${money(d.total * d.tasa)}</span></div>` : ""}</div>`;
+      <div class="tot"><div><span>Subtotal</span><span>${money(d.subtotal, cur)}</span></div><div><span>${+d.itbisPct ? "ITBIS " + d.itbisPct + "%" : "Exento de ITBIS"}</span><span>${money(d.itbis, cur)}</span></div><div class="g"><span>Total</span><span>${money(d.total, cur)}</span></div>${cur === "USD" ? `<div style="font-size:9pt;color:#555"><span>Equivalente en RD$ (tasa ${qty(d.tasa)})</span><span>${money(d.total * d.tasa)}</span></div>` : d.ambas && d.tasa ? `<div style="font-size:9pt;color:#555"><span>Equivalente en US$ (tasa ${qty(d.tasa)})</span><span>${money(r2(d.total / d.tasa), "USD")}</span></div>` : ""}</div>`;
   $("#print").innerHTML = `<div class="ph"><div>${c.logo ? `<img src="${c.logo}" alt=""><br>` : `<div style="width:64px">${kplLogo(true)}</div>`}<b style="font-size:14pt">${esc(c.empresa)}</b><br>RNC ${esc(c.rnc)}<br>${esc(c.direccion)}<br>${esc(c.telefono)} · ${esc(c.email)}</div>
     <div style="text-align:right"><h1>${title}</h1><b>No. ${d.num}</b><br>Fecha: ${fdate(d.fecha)}${d.ncf ? `<br><b>NCF: ${esc(d.ncf)}</b>${d.ncfVence ? `<br>Válido hasta: ${fdate(d.ncfVence)}` : ""}` : d.documento ? `<br>NCF: ${esc(d.documento)}` : ""}${kind === "nota" ? `<br>Afecta factura #${d.ventaNum}${d.ncfModificado ? `<br>NCF modificado: ${esc(d.ncfModificado)}` : ""}` : ""}${kind === "cotizacion" ? `<br>Válida hasta: ${fdate(d.valida)}` : ""}${d.condicion === "Crédito" && d.vence ? `<br>Vence: ${fdate(d.vence)}` : ""}${kind === "orden" ? `<br>Entrega: ${fdate(d.entrega)}<br>Estado: ${esc(d.estado)}` : ""}</div></div>
     <div class="meta"><div><b>${isC ? "Proveedor" : "Cliente"}</b><br>${esc(party.nombre)}<br>${party.rnc ? "RNC/Tax ID: " + esc(party.rnc) + "<br>" : ""}${esc([party.ciudad, party.pais].filter(Boolean).join(", "))}<br>${esc(party.telefono || "")}</div>
@@ -2536,7 +2561,7 @@ VIEWS.presupuesto = el => {
     let pres = store.all("presupuestos").find(p => p.mes === mes);
     const prevP = store.all("presupuestos").filter(p => p.mes < mes).sort((a, b) => b.mes.localeCompare(a.mes))[0];
     const vReal = ventasOK().filter(v => ym(v.fecha) === mes).reduce((a, v) => a + subDOP(v), 0);
-    const cReal = comprasOK().filter(c => ym(c.fecha) === mes).reduce((a, c) => a + c.subtotal, 0);
+    const cReal = comprasOK().filter(c => ym(c.fecha) === mes).reduce((a, c) => a + subDOP(c), 0);
     const gastos = store.all("gastos").filter(g => ym(g.fecha) === mes).sort((a, b) => b.fecha.localeCompare(a.fecha));
     const real = cat => cat === "Compras de mercancía" ? cReal : gastos.filter(g => g.categoria === cat).reduce((a, g) => a + g.monto, 0);
     const partidas = pres?.partidas || [];
@@ -2727,7 +2752,7 @@ VIEWS.caja = el => {
     store.all("ventas").filter(v => v.estado !== "Anulada").forEach(v => (v.abonos || []).filter(a => a.fecha === dia).forEach(a => movs.push({ tipo: "Ingreso", doc: "Factura #" + v.num, quien: cliente(v.clienteId).nombre, metodo: a.metodo || "Efectivo", moneda: v.moneda || "DOP", monto: a.monto, dop: v.moneda === "USD" ? r2(a.monto * v.tasa) : a.monto, usuario: a.usuario || v.usuario })));
     store.all("notas").filter(n => n.estado !== "Anulada" && n.fecha === dia && n.reembolso > 0).forEach(n => movs.push({ tipo: "Egreso", doc: "Reembolso NC #" + n.num, quien: cliente(n.clienteId).nombre, metodo: n.metodo, moneda: n.moneda, monto: n.reembolso, dop: n.moneda === "USD" ? r2(n.reembolso * n.tasa) : n.reembolso, usuario: n.usuario }));
     store.all("gastos").filter(g => g.fecha === dia).forEach(g => movs.push({ tipo: "Egreso", doc: "Gasto: " + (g.descripcion || g.categoria), quien: g.categoria, metodo: g.metodo || "Efectivo", moneda: "DOP", monto: g.monto, dop: g.monto, usuario: g.usuario }));
-    store.all("compras").filter(c => c.estado !== "Anulada").forEach(c => pagosCompra(c).filter(x => x.fecha === dia).forEach(x => movs.push({ tipo: "Egreso", doc: "Pago compra #" + c.num, quien: proveedor(c.proveedorId).nombre, metodo: x.metodo || "Efectivo", moneda: "DOP", monto: x.monto, dop: x.monto, usuario: x.usuario || c.usuario })));
+    store.all("compras").filter(c => c.estado !== "Anulada").forEach(c => pagosCompra(c).filter(x => x.fecha === dia).forEach(x => movs.push({ tipo: "Egreso", doc: "Pago compra #" + c.num, quien: proveedor(c.proveedorId).nombre, metodo: x.metodo || "Efectivo", moneda: c.moneda || "DOP", monto: x.monto, dop: r2(x.monto * tasaDe(c)), usuario: x.usuario || c.usuario })));
     const cierre = store.all("cajas").find(x => x.fecha === dia);
     const by = (tipo, met) => r2(movs.filter(m => m.tipo === tipo && m.metodo === met && m.moneda === "DOP").reduce((a, m) => a + m.monto, 0));
     const usd = (tipo, met) => r2(movs.filter(m => m.tipo === tipo && m.metodo === met && m.moneda === "USD").reduce((a, m) => a + m.monto, 0));
@@ -2785,7 +2810,7 @@ VIEWS.listas = el => {
 function listaForm(L) {
   const nuevo = !L; L = L ? JSON.parse(JSON.stringify(L)) : { nombre: "", moneda: "DOP", desc: "", precios: {} }; const ro = !can("listas.editar");
   const P = store.all("productos").filter(p => p.activo !== false).sort((a, b) => a.nombre.localeCompare(b.nombre));
-  const base = p => L.moneda === "USD" ? r2(p.precio / store.config.tasa) : p.precio;
+  const base = p => monP(p) === (L.moneda || "DOP") ? p.precio : L.moneda === "USD" ? r2(p.precio / store.config.tasa) : r2(p.precio * store.config.tasa);
   const m = modal({ title: nuevo ? "Nueva lista de precios" : L.nombre, size: "wide", body: `<form class="grid" data-f><div class="grid g3"><label class="field"><span>Nombre</span><input class="input" name="nombre" value="${esc(L.nombre)}" placeholder="Ej. Mayorista local" ${ro ? "readonly" : ""}></label><label class="field"><span>Moneda</span><select class="input" name="moneda" ${ro ? "disabled" : ""}><option value="DOP" ${L.moneda === "DOP" ? "selected" : ""}>Pesos (RD$)</option><option value="USD" ${L.moneda === "USD" ? "selected" : ""}>Dólares (US$)</option></select></label><label class="field"><span>Descripción</span><input class="input" name="desc" value="${esc(L.desc || "")}" ${ro ? "readonly" : ""}></label></div>
     ${ro ? "" : `<div class="toolbar" style="margin:0"><span class="small muted">Llenar todos con el precio base</span><input class="input" type="number" step="0.5" data-pct value="-10" style="width:90px" aria-label="Porcentaje"><span class="small muted">%</span><button type="button" class="btn sm" data-apply>Aplicar</button><button type="button" class="btn sm ghost" data-clear>Vaciar</button></div>`}
     <div class="tbl-wrap"><table class="t"><thead><tr><th>Producto</th><th class="r">Precio base</th><th class="r" style="width:160px">Precio en la lista</th><th class="r">Diferencia</th></tr></thead><tbody data-rows>${P.map(p => `<tr><td><b>${esc(p.nombre)}</b><br><small class="muted">${esc(p.sku)} · ${esc(p.unidad)}</small></td><td class="n" data-b="${p.id}">${money(base(p), L.moneda)}</td><td class="n"><input class="input" style="height:36px;text-align:right" type="number" step="0.01" min="0" data-pp="${p.id}" value="${L.precios[p.id] ?? ""}" placeholder="Precio base" ${ro ? "readonly" : ""}></td><td class="n small" data-df="${p.id}"></td></tr>`).join("")}</tbody></table></div>
@@ -2854,7 +2879,7 @@ function dgiiData(tipo, mes) {
     return { rows, sin, line, header: `607|${soloDig(store.config.rnc)}|${mes.replace("-", "")}|${rows.length}` };
   }
   const rows = [];
-  store.all("compras").filter(c => c.estado !== "Anulada" && ym(c.fecha) === mes && c.documento).forEach(c => { const pv = proveedor(c.proveedorId); rows.push({ rnc: soloDig(pv.rnc), tid: tipoId(pv.rnc), tb: pv.tipo606 || "09", ncf: c.documento, mod: "", fecha: ymd(c.fecha), pago: saldoCompra(c) <= .01 ? ymd(pagosCompra(c).map(x => x.fecha).sort().pop() || c.fecha) : "", serv: r2(c.lineas.filter(l => esServicio(producto(l.productoId))).reduce((a, l) => a + l.cant * l.precio, 0)), bienes: r2(c.lineas.filter(l => !esServicio(producto(l.productoId))).reduce((a, l) => a + l.cant * l.precio, 0)), total: r2(c.subtotal), itbis: r2(c.itbis || 0), fp: fp606(c), prov: pv.nombre, doc: "Compra #" + c.num }); });
+  store.all("compras").filter(c => c.estado !== "Anulada" && ym(c.fecha) === mes && c.documento).forEach(c => { const pv = proveedor(c.proveedorId); rows.push({ rnc: soloDig(pv.rnc), tid: tipoId(pv.rnc), tb: pv.tipo606 || "09", ncf: c.documento, mod: "", fecha: ymd(c.fecha), pago: saldoCompra(c) <= .01 ? ymd(pagosCompra(c).map(x => x.fecha).sort().pop() || c.fecha) : "", serv: r2(c.lineas.filter(l => esServicio(producto(l.productoId))).reduce((a, l) => a + l.cant * l.precio, 0) * tasaDe(c)), bienes: r2(c.lineas.filter(l => !esServicio(producto(l.productoId))).reduce((a, l) => a + l.cant * l.precio, 0) * tasaDe(c)), total: r2(c.subtotal * tasaDe(c)), itbis: r2((c.itbis || 0) * tasaDe(c)), fp: fp606(c), prov: pv.nombre, doc: "Compra #" + c.num }); });
   store.all("gastos").filter(g => ym(g.fecha) === mes && g.ncf).forEach(g => { const itb = +g.itbis || 0; const base = r2(g.monto - itb); rows.push({ rnc: soloDig(g.rnc), tid: tipoId(g.rnc), tb: g.tipo606 || "02", ncf: g.ncf, mod: "", fecha: ymd(g.fecha), pago: ymd(g.fecha), serv: base, bienes: 0, total: base, itbis: r2(itb), fp: ({ Efectivo: "01", Tarjeta: "03" }[g.metodo] || "02"), prov: g.descripcion || g.categoria, doc: "Gasto" }); });
   const line = r => [r.rnc, r.tid, r.tb, r.ncf, r.mod, r.fecha, r.pago, n2(r.serv), n2(r.bienes), n2(r.total), n2(r.itbis), n2(0), n2(0), n2(0), n2(r.itbis), n2(0), "", n2(0), n2(0), n2(0), n2(0), n2(0), r.fp].join("|");
   return { rows, sin: store.all("compras").filter(c => c.estado !== "Anulada" && ym(c.fecha) === mes && !c.documento && !proveedor(c.proveedorId).sinNCF).length, line, header: `606|${soloDig(store.config.rnc)}|${mes.replace("-", "")}|${rows.length}` };
@@ -3005,12 +3030,12 @@ function libroContable() {
   });
   store.all("compras").filter(c => c.estado !== "Anulada").forEach(c => {
     const prov = store.get("proveedores", c.proveedorId), pv = proveedor(c.proveedorId).nombre, cxp = ctaPlan(prov, "cxp") || R("cxp");
-    const sv = r2(c.lineas.filter(serv).reduce((a, l) => a + l.cant * l.precio, 0)), merc = r2((c.subtotal || 0) - sv), itb = r2(c.itbis || 0);
-    const porInv = {}; c.lineas.filter(l => !serv(l)).forEach(l => { const ir = invRol(producto(l.productoId)); porInv[ir] = (porInv[ir] || 0) + l.cant * l.precio; });
+    const kc = T(c), sv = r2(c.lineas.filter(serv).reduce((a, l) => a + l.cant * l.precio, 0) * kc), merc = r2((c.subtotal || 0) * kc - sv), itb = r2((c.itbis || 0) * kc);
+    const porInv = {}; c.lineas.filter(l => !serv(l)).forEach(l => { const ir = invRol(producto(l.productoId)); porInv[ir] = (porInv[ir] || 0) + l.cant * l.precio * kc; });
     const iv = repartir(Object.entries(porInv).map(([rol, x]) => ({ rol, v: x })), merc);
-    const svL = repartir(c.lineas.filter(serv).map(l => { const p = producto(l.productoId); return { cta: ctaPlan(p, "gas") || R("servComprado"), v: l.cant * l.precio, cc: ctaPlan(p, "cc"), or: c.origen || "" }; }), sv);
+    const svL = repartir(c.lineas.filter(serv).map(l => { const p = producto(l.productoId); return { cta: ctaPlan(p, "gas") || R("servComprado"), v: l.cant * l.precio * kc, cc: ctaPlan(p, "cc"), or: c.origen || "" }; }), sv);
     A(c.fecha, "Compra", "#" + c.num, "Compra a " + pv, [...iv.map(x => ({ cta: R(x.rol), d: x.v })), ...svL.map(x => ({ cta: x.cta, d: x.v, cc: x.cc, or: x.or })), { cta: R("itbisCompras"), d: itb }, { cta: cxp, c: r2(merc + sv + itb) }], "compra", c.id);
-    pagosCompra(c).forEach(x => A(x.fecha, "Pago a proveedor", "#" + c.num, `Pago a ${pv} (${x.metodo || "Efectivo"})`, [{ cta: cxp, d: +x.monto }, { cta: cajaDe(x.metodo), c: +x.monto }], "pagoCompra", c.id));
+    pagosCompra(c).forEach(x => A(x.fecha, "Pago a proveedor", "#" + c.num, `Pago a ${pv} (${x.metodo || "Efectivo"})`, [{ cta: cxp, d: r2(+x.monto * kc) }, { cta: cajaDe(x.metodo, c.moneda === "USD"), c: r2(+x.monto * kc) }], "pagoCompra", c.id));
   });
   store.all("gastos").forEach(g => { const itb = r2(+g.itbis || 0), m = r2(+g.monto || 0); A(g.fecha, "Gasto", g.categoria || "", g.descripcion || g.categoria || "Gasto", [{ cta: ctaGasto(g), d: r2(m - itb), cc: ctaPlan(g, "cc"), or: ctaPlan(g, "or") }, { cta: R("itbisCompras"), d: itb }, { cta: cajaDe(g.metodo || "Efectivo"), c: m }], "gasto", g.id); });
   const arqs = Object.fromEntries(store.all("arqueos").map(a => [a.num, a]));
@@ -3275,13 +3300,13 @@ function vistaAntiguedad(el, tipo) {
   const build = () => {
     const t = f.corte; const docs = [];
     if (esCxC) ventasOK().filter(v => v.fecha <= t && saldo(v) > .01).forEach(v => { const k = v.moneda === "USD" ? v.tasa : 1; docs.push({ quien: v.clienteId, nombre: cliente(v.clienteId).nombre, doc: v, num: v.num, fecha: v.fecha, vence: v.vence || addDays(v.fecha, store.config.diasCredito), saldo: r2(saldo(v) * k) }); });
-    else comprasOK().filter(c => c.fecha <= t && saldoCompra(c) > .01).forEach(c => docs.push({ quien: c.proveedorId, nombre: proveedor(c.proveedorId).nombre, doc: c, num: c.num, fecha: c.fecha, vence: c.vence || addDays(c.fecha, store.config.diasCredito), saldo: saldoCompra(c) }));
+    else comprasOK().filter(c => c.fecha <= t && saldoCompra(c) > .01).forEach(c => docs.push({ quien: c.proveedorId, nombre: proveedor(c.proveedorId).nombre, doc: c, num: c.num, fecha: c.fecha, vence: c.vence || addDays(c.fecha, store.config.diasCredito), saldo: saldoCompraDOP(c) }));
     docs.forEach(d => d.atraso = Math.floor((new Date(t) - new Date(d.vence)) / 864e5));
     const by = {}; docs.forEach(d => { const x = by[d.quien] ||= { quien: d.quien, nombre: d.nombre, docs: [], tramos: TRAMOS.map(() => 0), total: 0, maxAtraso: -999 }; x.docs.push(d); x.total = r2(x.total + d.saldo); x.maxAtraso = Math.max(x.maxAtraso, d.atraso); TRAMOS.forEach(([, fn], i) => { if (fn(d.atraso)) x.tramos[i] = r2(x.tramos[i] + d.saldo); }); });
     const n = norm(f.q); const filas = Object.values(by).filter(x => !n || norm(x.nombre).includes(n)).sort((a, b) => b.total - a.total);
     const tot = r2(filas.reduce((a, x) => a + x.total, 0)), venc = r2(filas.reduce((a, x) => a + x.total - x.tramos[0], 0));
     const d90 = addDays(t, -89);
-    const base = esCxC ? r2(ventasOK().filter(v => inRange(v.fecha, d90, t)).reduce((a, v) => a + toDOP(v), 0)) : r2(comprasOK().filter(c => inRange(c.fecha, d90, t)).reduce((a, c) => a + c.total, 0));
+    const base = esCxC ? r2(ventasOK().filter(v => inRange(v.fecha, d90, t)).reduce((a, v) => a + toDOP(v), 0)) : r2(comprasOK().filter(c => inRange(c.fecha, d90, t)).reduce((a, c) => a + toDOP(c), 0));
     const dias = base ? Math.round(tot / (base / 90)) : 0;
     R = { tab: tipo, file: esCxC ? "cuentas-por-cobrar" : "cuentas-por-pagar", heading: esCxC ? "Cuentas por cobrar · antigüedad de saldos" : "Cuentas por pagar · antigüedad de saldos", title: esCxC ? "Cuentas por cobrar" : "Cuentas por pagar", sheet: esCxC ? "CxC" : "CxP",
       period: "Al " + fdate(t) + ` · días contados desde el vencimiento (crédito de ${store.config.diasCredito} días si el documento no tiene fecha de vencimiento)`, note: "",
@@ -3327,7 +3352,7 @@ VIEWS.tablero = el => {
     per.innerHTML = periodoHTML(f);
     const pa = periodoAnterior(f.desde, f.hasta), E = estadoResultados(f.desde, f.hasta), P = estadoResultados(pa.desde, pa.hasta), B = balanceGeneral(f.hasta), BP = balanceGeneral(pa.hasta);
     const dias = diasEntre(f.desde, f.hasta), s = B.s, efec = sumaGrupo(s, "efectivo"), efecP = sumaGrupo(BP.s, "efectivo"), sCxc = sumaGrupo(s, "cxc"), sInv = sumaGrupo(s, "inventario"), sCxp = sumaGrupo(s, "cxp"), sItbV = s[rolCta("itbisVentas")] || 0, sItbC = s[rolCta("itbisCompras")] || 0;
-    const compras = r2(comprasOK().filter(c => inRange(c.fecha, f.desde, f.hasta)).reduce((a, c) => a + c.total, 0));
+    const compras = r2(comprasOK().filter(c => inRange(c.fecha, f.desde, f.hasta)).reduce((a, c) => a + toDOP(c), 0));
     const liq = B.tPC ? B.tAC / B.tPC : null, acida = B.tPC ? (B.tAC - sInv) / B.tPC : null, ct = r2(B.tAC - B.tPC);
     const dso = E.netas ? sCxc / (E.netas / dias) : 0, dpo = compras ? sCxp / (compras / dias) : 0, dio = E.costo ? sInv / (E.costo / dias) : 0, ciclo = dso + dio - dpo;
     const mc = E.netas ? E.bruta / E.netas : 0, pe = mc > 0 ? r2((E.gop + E.og) / mc) : null;
@@ -3544,22 +3569,22 @@ function buildReport(tab, f) {
     R.csv = [["Factura", "Cliente", "Fecha", "Vence", "Días vencida", "Moneda", "Saldo", "Saldo RD$"], ...P.map(v => [v.num, cliente(v.clienteId).nombre, v.fecha, v.vence, Math.max(0, dias(v)), v.moneda, saldo(v), r2(sd(v))])];
   } else if (tab === "cxp") {
     const P = comprasOK().filter(c => saldoCompra(c) > .01).sort((a, b) => a.fecha.localeCompare(b.fecha));
-    const dias = c => Math.floor((new Date(t) - new Date(c.fecha)) / 864e5); const tot = P.reduce((a, c) => a + saldoCompra(c), 0);
-    R.period = "Al " + fdate(t); R.note = "Compras a crédito con saldo pendiente, incluidas las que tienen pagos parciales.";
+    const dias = c => Math.floor((new Date(t) - new Date(c.fecha)) / 864e5); const k = tasaDe, tot = r2(P.reduce((a, c) => a + saldoCompraDOP(c), 0));
+    R.period = "Al " + fdate(t); R.note = "Compras a crédito con saldo pendiente, incluidas las que tienen pagos parciales. Montos en RD$; las compras en dólares se convierten a la tasa de cada compra.";
     R.kpis = [["Total por pagar", money(tot), P.length + " compras"], ["Con pagos parciales", String(P.filter(c => pagadoCompra(c) > 0).length)], ["Proveedores", String(new Set(P.map(c => c.proveedorId)).size)], ["Más de 30 días", money(P.filter(c => dias(c) > 30).reduce((a, c) => a + saldoCompra(c), 0))]];
     R.cols = [{ h: "Compra" }, { h: "Proveedor" }, { h: "Fecha" }, { h: "Comprobante" }, { h: "Días", r: 1 }, { h: "Total", r: 1 }, { h: "Pagado", r: 1 }, { h: "Saldo", r: 1 }, { h: "", screen: 1 }];
-    R.rows = P.map(c => ["#" + c.num, proveedor(c.proveedorId).nombre, fdate(c.fecha), c.documento || "—", String(dias(c)), money(c.total), money(pagadoCompra(c)), { t: money(saldoCompra(c)), h: `<b>${money(saldoCompra(c))}</b>` }, { t: "", h: `<span style="display:flex;gap:4px;justify-content:flex-end">${can("pagos") ? `<button class="btn sm" data-pagarc="${c.id}">Registrar pago</button>` : ""}<button class="btn sm ghost" data-ver="${c.id}">Ver</button></span>` }]);
-    R.foot = ["Total", "", "", "", "", money(P.reduce((a, c) => a + c.total, 0)), money(P.reduce((a, c) => a + pagadoCompra(c), 0)), money(tot), ""];
-    R.csv = [["Compra", "Proveedor", "Fecha", "Comprobante", "Días", "Total", "Pagado", "Saldo"], ...P.map(c => [c.num, proveedor(c.proveedorId).nombre, c.fecha, c.documento, dias(c), c.total, pagadoCompra(c), saldoCompra(c)])];
+    R.rows = P.map(c => ["#" + c.num + (c.moneda === "USD" ? " (US$)" : ""), proveedor(c.proveedorId).nombre, fdate(c.fecha), c.documento || "—", String(dias(c)), money(r2(c.total * k(c))), money(r2(pagadoCompra(c) * k(c))), { t: money(saldoCompraDOP(c)), h: `<b>${money(saldoCompraDOP(c))}</b>` }, { t: "", h: `<span style="display:flex;gap:4px;justify-content:flex-end">${can("pagos") ? `<button class="btn sm" data-pagarc="${c.id}">Registrar pago</button>` : ""}<button class="btn sm ghost" data-ver="${c.id}">Ver</button></span>` }]);
+    R.foot = ["Total", "", "", "", "", money(r2(P.reduce((a, c) => a + c.total * k(c), 0))), money(r2(P.reduce((a, c) => a + pagadoCompra(c) * k(c), 0))), money(tot), ""];
+    R.csv = [["Compra", "Proveedor", "Fecha", "Comprobante", "Días", "Total", "Pagado", "Saldo"], ...P.map(c => [c.num, proveedor(c.proveedorId).nombre, c.fecha, c.documento, dias(c), r2(c.total * k(c)), r2(pagadoCompra(c) * k(c)), saldoCompraDOP(c)])];
   } else if (tab === "inventario") {
     const P = conInventario().sort((a, b) => b.stock * b.costo - a.stock * a.costo);
-    const vc = P.reduce((a, p) => a + Math.max(0, p.stock) * p.costo, 0), vv = P.reduce((a, p) => a + Math.max(0, p.stock) * p.precio, 0);
+    const vc = P.reduce((a, p) => a + Math.max(0, p.stock) * p.costo, 0), vv = P.reduce((a, p) => a + Math.max(0, p.stock) * precioDOP(p), 0);
     R.period = "Existencias al " + fdate(t);
     R.kpis = [["Valor al costo", money(vc)], ["Valor a precio de venta", money(vv)], ["Con stock bajo", String(lowStock().length), "productos"], ["Agotados", String(P.filter(p => p.stock <= 0).length), "productos"]];
     R.cols = [{ h: "Producto" }, { h: "Existencia", r: 1 }, { h: "Mínimo", r: 1 }, { h: "Costo", r: 1 }, { h: "Valor al costo", r: 1 }, { h: "Valor de venta", r: 1 }];
-    R.rows = P.map(p => [{ t: p.nombre + " (" + p.sku + ")", h: thumb(p) }, { t: qty(p.stock), h: heat(p) }, qty(p.minimo), money(p.costo), money(Math.max(0, p.stock) * p.costo), money(Math.max(0, p.stock) * p.precio)]);
+    R.rows = P.map(p => [{ t: p.nombre + " (" + p.sku + ")", h: thumb(p) }, { t: qty(p.stock), h: heat(p) }, qty(p.minimo), money(p.costo), money(Math.max(0, p.stock) * p.costo), money(Math.max(0, p.stock) * precioDOP(p))]);
     R.foot = ["Total", "", "", "", money(vc), money(vv)];
-    R.csv = [["SKU", "Producto", "Categoría", "Existencia", "Mínimo", "Costo", "Valor al costo", "Precio", "Valor a precio de venta"], ...P.map(p => [p.sku, p.nombre, p.categoria, p.stock, p.minimo, p.costo, r2(p.stock * p.costo), p.precio, r2(p.stock * p.precio)])];
+    R.csv = [["SKU", "Producto", "Categoría", "Existencia", "Mínimo", "Costo", "Valor al costo", "Precio", "Valor a precio de venta"], ...P.map(p => [p.sku, p.nombre, p.categoria, p.stock, p.minimo, p.costo, r2(p.stock * p.costo), precioDOP(p), r2(p.stock * precioDOP(p))])];
   } else if (tab === "dgii") {
     const mes = f.mes ||= ym(f.hasta || today()); const tipo = f.dgii ||= "607"; const D = dgiiData(tipo, mes);
     R.period = mesLargo(mes); R.heading = `Formato ${tipo} · ${tipo === "607" ? "ventas de bienes y servicios" : "compras de bienes y servicios"}`; R.file = `dgii-${tipo}-${mes}`;
@@ -3711,7 +3736,7 @@ VIEWS.kardex = el => {
   const draw = () => {
     S.kpid = pid; const p = producto(pid); if (!p) { $("[data-out]", el).innerHTML = `<div class="panel empty">No hay productos.</div>`; return; }
     const mv = [];
-    comprasOK().forEach(c => c.lineas.filter(l => l.productoId === pid).forEach(l => mv.push({ f: c.fecha, n: c.updated || 0, tipo: "Compra", doc: "#" + c.num, ter: proveedor(c.proveedorId).nombre, ent: l.cant, sal: 0, cu: l.precio })));
+    comprasOK().forEach(c => c.lineas.filter(l => l.productoId === pid).forEach(l => mv.push({ f: c.fecha, n: c.updated || 0, tipo: "Compra", doc: "#" + c.num, ter: proveedor(c.proveedorId).nombre, ent: l.cant, sal: 0, cu: r2(l.precio * tasaDe(c)) })));
     ventasOK().forEach(v => v.lineas.filter(l => l.productoId === pid).forEach(l => mv.push({ f: v.fecha, n: v.updated || 0, tipo: "Venta", doc: "#" + v.num, ter: cliente(v.clienteId).nombre, ent: 0, sal: l.cant, cu: l.costo || 0 })));
     store.all("notas").filter(n => n.estado !== "Anulada" && n.reingresa).forEach(n => n.lineas.filter(l => l.productoId === pid).forEach(l => mv.push({ f: n.fecha, n: n.updated || 0, tipo: "Devolución", doc: "NC #" + n.num, ter: cliente(n.clienteId).nombre, ent: l.cant, sal: 0, cu: l.costo || p.costo })));
     store.all("ajustes").filter(a => a.productoId === pid).forEach(a => mv.push({ f: a.fecha, n: a.updated || 0, tipo: "Ajuste", doc: a.motivo, ter: a.usuario, ent: a.cant > 0 ? a.cant : 0, sal: a.cant < 0 ? -a.cant : 0, cu: p.costo }));
@@ -3984,7 +4009,10 @@ VIEWS.config = el => {
     <section class="panel"><header><h2>Tema</h2></header><div class="seg" data-theme-seg>${[["light", "Claro", "i-sun"], ["dark", "Oscuro", "i-moon"], ["system", "Igual que el dispositivo", "i-gear"]].map(([k, l]) => `<button data-v="${k}" class="${lsGet("theme", "system") === k ? "on" : ""}">${l}</button>`).join("")}</div>
     <p class="small muted" style="margin:14px 0 0">También puedes cambiarlo con el botón de luna o sol de la barra superior. La preferencia se guarda en este dispositivo.</p></section>
     <section class="panel" style="margin-top:16px"><header><h2>Instalar como aplicación</h2></header><p class="muted" style="margin:0">Cuando el sistema está publicado en Vercel puedes instalarlo: en Android o Chrome usa “Instalar aplicación” o “Agregar a la pantalla de inicio”; en iPhone, Compartir → “Agregar a inicio”. Se abre a pantalla completa, como una app.</p></section>` : ""}
-  ${tab === "nube" ? `<section class="panel"><header><h2>Supabase</h2>${cloud.on ? `<span class="chip ok">Conectado</span>` : `<span class="chip warn">Modo local</span>`}</header>
+  ${tab === "nube" ? `<section class="panel" style="margin-bottom:16px"><header><h2>Ambiente</h2><span class="chip ${AMBIENTE === "live" ? "ok" : "warn"}">${AMBIENTE === "live" ? "LIVE · producción" : "PRUEBA"}</span></header>
+    <p class="small" style="margin:0">${AMBIENTE === "live" ? `Estás en <b>producción</b> (${esc(location.hostname)}). Lo que se registra aquí es real.` : `Estás en el ambiente de <b>prueba</b>${location.hostname ? ` (${esc(location.hostname)})` : ""}. ${cloud.cfg() ? "Usa la base de datos de prueba" : "Trabaja en modo demostración, con datos solo en este navegador"}: nada de lo que hagas aquí afecta a producción.`}</p>
+    <p class="small muted" style="margin:8px 0 0">El ambiente se detecta por la dirección web: producción es ${HOSTS_LIVE.map(esc).join(", ")}; las demás direcciones de Vercel, localhost y el archivo abierto en la computadora son de prueba.</p></section>
+  <section class="panel"><header><h2>Supabase</h2>${cloud.on ? `<span class="chip ok">Conectado</span>` : `<span class="chip warn">Modo local</span>`}</header>
     <p class="muted" style="margin-top:0">${cloud.on ? "Los datos se guardan en tu base de datos y se sincronizan al instante entre todos los dispositivos y usuarios." : "Ahora mismo los datos viven solo en este navegador. Conecta Supabase para que el propietario y los empleados trabajen sobre la misma información desde cualquier lugar."}</p>
     <form class="grid" data-sb><label class="field"><span>URL del proyecto</span><input class="input" name="url" value="${esc(sb.url || "")}" placeholder="https://xxxx.supabase.co"></label><label class="field"><span>Clave pública (anon key)</span><input class="input" name="key" value="${esc(sb.key || "")}" placeholder="eyJhbGciOi…"></label>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-conn>${ic("i-cloud")}Conectar y recargar</button>${lsGet("sb") ? `<button type="button" class="btn danger" data-disc>Desconectar</button>` : ""}</div></form>
@@ -4058,6 +4086,7 @@ async function registerPWA() {
   applyTheme(); store.load();
   matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", () => { if (lsGet("theme", "system") === "system" && S.user) render(); });
   const t0 = Date.now();
+  if (AMBIENTE === "prueba") { document.body.classList.add("prueba"); const b = document.createElement("div"); b.className = "amb-prueba"; b.textContent = "AMBIENTE DE PRUEBA · " + (cloud.cfg() ? "base de datos de prueba" : "modo demostración"); document.body.appendChild(b); document.title = "[PRUEBA] " + document.title; }
   await cloud.init(); await restoreSession(); if (S.user && location.hash !== "#dashboard") { S.skipHash = true; location.hash = "dashboard"; } render(); registerPWA();
   try { await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 1500))]); } catch {}
   setTimeout(() => { const sp = $("#splash"); if (sp) { sp.classList.add("out"); setTimeout(() => sp.remove(), 400); } }, Math.max(0, 500 - (Date.now() - t0)));
