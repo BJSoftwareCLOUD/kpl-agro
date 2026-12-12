@@ -111,6 +111,14 @@ En PRUEBA aparece una franja naranja **"AMBIENTE DE PRUEBA"** y el título de la
 
 Las vistas previas de Vercel pueden pedir iniciar sesión en Vercel (**Deployment Protection**). Para que el cliente también pruebe, desactívalo para las vistas previas en **Settings → Deployment Protection**, o compártele un enlace de acceso.
 
+## Monedas (RD$ y US$)
+
+- **Precio del producto en su moneda:** en la ficha del producto, junto al precio de venta, se elige **RD$ o US$**. El costo y el valor del inventario siempre se llevan en pesos.
+- **Facturas y cotizaciones:** se emiten en pesos o en dólares (campo **Moneda**). Si el precio del producto está en otra moneda, se convierte con la tasa del documento. Las listas de precios por cliente siguen teniendo prioridad.
+- **Ambas monedas:** la casilla *"Mostrar el total también en la otra moneda"* muestra en pantalla y en la impresión el equivalente del total en la otra moneda, con la tasa usada.
+- **Compras:** también se pueden registrar en dólares, con su tasa. Los pagos al proveedor se hacen en la moneda de la compra. Inventario, costo promedio, contabilidad, 606, caja, CxP y reportes usan el equivalente en pesos a la tasa de cada compra.
+- **Diferencias cambiarias:** no se calculan; los cobros y pagos se convierten a la tasa del documento.
+
 ## Funciones opcionales
 
 En **Configuración → Funciones**, el cliente activa solo lo que va a usar. Lo desactivado se oculta del menú y de los formularios, y los datos ya guardados se conservan.
