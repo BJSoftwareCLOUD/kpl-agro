@@ -1,0 +1,2934 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API de KPL AGRO",
+    "version": "1.0",
+    "description": "Consulta y registro de clientes, proveedores, productos, facturas, cobros, compras, pagos y gastos en KPL AGRO, con las mismas reglas del sistema (numeración, NCF, inventario, lotes, contabilidad y bitácora). Autenticación: token de API creado en Configuración → API, enviado como Authorization: Bearer kpl_…. En cada POST envía Idempotency-Key para evitar duplicados al reintentar."
+  },
+  "servers": [
+    {
+      "url": "https://sptljtbilpqidqiliaoh.supabase.co/functions/v1/api/v1",
+      "description": "LIVE (producción)"
+    }
+  ],
+  "security": [
+    {
+      "tokenApi": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "sistema"
+    },
+    {
+      "name": "clientes"
+    },
+    {
+      "name": "proveedores"
+    },
+    {
+      "name": "productos"
+    },
+    {
+      "name": "ventas"
+    },
+    {
+      "name": "compras"
+    },
+    {
+      "name": "gastos"
+    }
+  ],
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "info",
+        "summary": "Comprobar conexión y obtener configuración",
+        "description": "Empresa, tasa del dólar, ITBIS por defecto, secuencias NCF disponibles y permisos del token.",
+        "tags": [
+          "sistema"
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/clientes": {
+      "get": {
+        "operationId": "listarClientes",
+        "summary": "Listar clientes",
+        "description": "Permiso: leer.",
+        "tags": [
+          "clientes"
+        ],
+        "parameters": [
+          {
+            "name": "buscar",
+            "in": "query",
+            "required": false,
+            "description": "Texto a buscar",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "description": "Página (desde 1)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Registros por página (1–200, por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listado paginado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Cliente"
+                      }
+                    },
+                    "pagina": {
+                      "type": "integer"
+                    },
+                    "limite": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "crearCliente",
+        "summary": "Crear cliente",
+        "description": "Permiso: clientes.",
+        "tags": [
+          "clientes"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Cliente"
+                  }
+                ],
+                "required": [
+                  "nombre"
+                ]
+              },
+              "example": {
+                "nombre": "Supermercado Bravo",
+                "rnc": "101-00000-1",
+                "telefono": "809-555-0000"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ya existía (misma Idempotency-Key)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Cliente"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Cliente"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/clientes/{id}": {
+      "get": {
+        "operationId": "obtenerCliente",
+        "summary": "Obtener cliente",
+        "description": "Permiso: leer.",
+        "tags": [
+          "clientes"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Cliente"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "modificarCliente",
+        "summary": "Modificar cliente",
+        "description": "Permiso: clientes. Solo cambia los campos enviados.",
+        "tags": [
+          "clientes"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Cliente"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Cliente"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/proveedores": {
+      "get": {
+        "operationId": "listarProveedors",
+        "summary": "Listar proveedores",
+        "description": "Permiso: leer.",
+        "tags": [
+          "proveedores"
+        ],
+        "parameters": [
+          {
+            "name": "buscar",
+            "in": "query",
+            "required": false,
+            "description": "Texto a buscar",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "description": "Página (desde 1)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Registros por página (1–200, por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listado paginado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Proveedor"
+                      }
+                    },
+                    "pagina": {
+                      "type": "integer"
+                    },
+                    "limite": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "crearProveedor",
+        "summary": "Crear proveedor",
+        "description": "Permiso: proveedores.",
+        "tags": [
+          "proveedores"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Proveedor"
+                  }
+                ],
+                "required": [
+                  "nombre"
+                ]
+              },
+              "example": {
+                "nombre": "Finca El Cibao",
+                "rnc": "130-11111-2",
+                "ciudad": "Moca"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ya existía (misma Idempotency-Key)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Proveedor"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Proveedor"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/proveedores/{id}": {
+      "get": {
+        "operationId": "obtenerProveedor",
+        "summary": "Obtener proveedor",
+        "description": "Permiso: leer.",
+        "tags": [
+          "proveedores"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Proveedor"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "modificarProveedor",
+        "summary": "Modificar proveedor",
+        "description": "Permiso: proveedores. Solo cambia los campos enviados.",
+        "tags": [
+          "proveedores"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Proveedor"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Proveedor"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/productos": {
+      "get": {
+        "operationId": "listarProductos",
+        "summary": "Listar productos",
+        "description": "Permiso: leer.",
+        "tags": [
+          "productos"
+        ],
+        "parameters": [
+          {
+            "name": "buscar",
+            "in": "query",
+            "required": false,
+            "description": "Texto a buscar",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "activos",
+            "in": "query",
+            "required": false,
+            "description": "todos = incluir inactivos",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "description": "Producto o Servicio",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "required": false,
+            "description": "Categoría",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "description": "Página (desde 1)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Registros por página (1–200, por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listado paginado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Producto"
+                      }
+                    },
+                    "pagina": {
+                      "type": "integer"
+                    },
+                    "limite": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "crearProducto",
+        "summary": "Crear producto",
+        "description": "Permiso: productos.",
+        "tags": [
+          "productos"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Producto"
+                  }
+                ],
+                "required": [
+                  "nombre",
+                  "sku"
+                ]
+              },
+              "example": {
+                "nombre": "Ají Morrón",
+                "sku": "AJI-MOR",
+                "unidad": "Caja",
+                "precio": 300,
+                "costo": 120
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ya existía (misma Idempotency-Key)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Producto"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Producto"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/productos/{id}": {
+      "get": {
+        "operationId": "obtenerProducto",
+        "summary": "Obtener producto",
+        "description": "Permiso: leer. Acepta id o SKU.",
+        "tags": [
+          "productos"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id o SKU",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Producto"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "modificarProducto",
+        "summary": "Modificar producto",
+        "description": "Permiso: productos. Solo cambia los campos enviados.",
+        "tags": [
+          "productos"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Producto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Producto"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/ventas": {
+      "get": {
+        "operationId": "listarVentas",
+        "summary": "Listar facturas",
+        "description": "Permiso: leer. De la más reciente a la más antigua; incluye saldo.",
+        "tags": [
+          "ventas"
+        ],
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "description": "Fecha inicial",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "AAAA-MM-DD"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "description": "Fecha final",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "AAAA-MM-DD"
+            }
+          },
+          {
+            "name": "clienteId",
+            "in": "query",
+            "required": false,
+            "description": "Cliente",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "description": "Pagada, Pendiente o Anulada",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tipo",
+            "in": "query",
+            "required": false,
+            "description": "Local o Exportación",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "description": "Página (desde 1)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Registros por página (1–200, por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listado paginado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Venta"
+                      }
+                    },
+                    "pagina": {
+                      "type": "integer"
+                    },
+                    "limite": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "crearVenta",
+        "summary": "Emitir factura",
+        "description": "Permiso: ventas. Descuenta inventario, toma número y NCF, asigna lotes y, si es de contado, registra el cobro.",
+        "tags": [
+          "ventas"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VentaEntrada"
+              },
+              "example": {
+                "clienteRnc": "101-00000-1",
+                "condicion": "Crédito",
+                "lineas": [
+                  {
+                    "sku": "AJI-CUB",
+                    "cantidad": 30
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ya existía (misma Idempotency-Key)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Venta"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Factura emitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Venta"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/ventas/{ref}": {
+      "get": {
+        "operationId": "obtenerVenta",
+        "summary": "Obtener factura",
+        "description": "Permiso: leer.",
+        "tags": [
+          "ventas"
+        ],
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "description": "id o número de factura",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Venta"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/ventas/{ref}/cobros": {
+      "post": {
+        "operationId": "cobrarVenta",
+        "summary": "Registrar cobro",
+        "description": "Permiso: cobros. Monto en la moneda de la factura; sin monto cobra todo el saldo.",
+        "tags": [
+          "ventas"
+        ],
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "description": "id o número de factura",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Abono"
+              },
+              "example": {
+                "monto": 5000,
+                "metodo": "Transferencia",
+                "referencia": "Popular 88213"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cobro registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Venta"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/compras": {
+      "get": {
+        "operationId": "listarCompras",
+        "summary": "Listar compras",
+        "description": "Permiso: leer. Incluye saldo.",
+        "tags": [
+          "compras"
+        ],
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "description": "Fecha inicial",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "AAAA-MM-DD"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "description": "Fecha final",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "AAAA-MM-DD"
+            }
+          },
+          {
+            "name": "proveedorId",
+            "in": "query",
+            "required": false,
+            "description": "Proveedor",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "estado",
+            "in": "query",
+            "required": false,
+            "description": "Pagada, Pendiente o Anulada",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "description": "Página (desde 1)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Registros por página (1–200, por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listado paginado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Compra"
+                      }
+                    },
+                    "pagina": {
+                      "type": "integer"
+                    },
+                    "limite": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "crearCompra",
+        "summary": "Registrar compra",
+        "description": "Permiso: compras. Suma inventario, recalcula costo promedio, crea lotes y, si es de contado, registra el pago.",
+        "tags": [
+          "compras"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompraEntrada"
+              },
+              "example": {
+                "proveedorRnc": "130-11111-2",
+                "documento": "B0100000123",
+                "condicion": "Crédito",
+                "lineas": [
+                  {
+                    "sku": "AJI-CUB",
+                    "cantidad": 100,
+                    "precio": 110
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ya existía (misma Idempotency-Key)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Compra"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Compra registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Compra"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/compras/{ref}": {
+      "get": {
+        "operationId": "obtenerCompra",
+        "summary": "Obtener compra",
+        "description": "Permiso: leer.",
+        "tags": [
+          "compras"
+        ],
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "description": "id o número de compra",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Compra"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/compras/{ref}/pagos": {
+      "post": {
+        "operationId": "pagarCompra",
+        "summary": "Registrar pago a proveedor",
+        "description": "Permiso: pagos. Sin monto paga todo el saldo.",
+        "tags": [
+          "compras"
+        ],
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "path",
+            "required": true,
+            "description": "id o número de compra",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Abono"
+              },
+              "example": {
+                "monto": 5000,
+                "metodo": "Cheque",
+                "referencia": "Cheque 1045"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Pago registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Compra"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/gastos": {
+      "get": {
+        "operationId": "listarGastos",
+        "summary": "Listar gastos",
+        "description": "Permiso: leer.",
+        "tags": [
+          "gastos"
+        ],
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "required": false,
+            "description": "Fecha inicial",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "AAAA-MM-DD"
+            }
+          },
+          {
+            "name": "hasta",
+            "in": "query",
+            "required": false,
+            "description": "Fecha final",
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "AAAA-MM-DD"
+            }
+          },
+          {
+            "name": "categoria",
+            "in": "query",
+            "required": false,
+            "description": "Categoría",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "buscar",
+            "in": "query",
+            "required": false,
+            "description": "Texto",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pagina",
+            "in": "query",
+            "required": false,
+            "description": "Página (desde 1)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "limite",
+            "in": "query",
+            "required": false,
+            "description": "Registros por página (1–200, por defecto 50)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Listado paginado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Gasto"
+                      }
+                    },
+                    "pagina": {
+                      "type": "integer"
+                    },
+                    "limite": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "crearGasto",
+        "summary": "Registrar gasto",
+        "description": "Permiso: gastos.",
+        "tags": [
+          "gastos"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/Gasto"
+                  }
+                ],
+                "required": [
+                  "categoria",
+                  "monto"
+                ]
+              },
+              "example": {
+                "categoria": "Combustible",
+                "descripcion": "Gasoil camión",
+                "monto": 3540,
+                "itbis": 540,
+                "ncf": "B0100000999",
+                "rnc": "101-99999-9",
+                "metodo": "Tarjeta"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ya existía (misma Idempotency-Key)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Gasto"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Gasto registrado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Gasto"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/gastos/{id}": {
+      "get": {
+        "operationId": "obtenerGasto",
+        "summary": "Obtener gasto",
+        "description": "Permiso: leer.",
+        "tags": [
+          "gastos"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "id",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Gasto"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "description": "true si ya existía una operación con la misma Idempotency-Key"
+                    },
+                    "avisos": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "tokenApi": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "kpl_…",
+        "description": "Token creado en Configuración → API"
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "description": "Valor único por operación. Si se repite, devuelve lo ya creado sin duplicar.",
+        "schema": {
+          "type": "string",
+          "maxLength": 100
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Error",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Cliente": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "Local",
+              "Exportación"
+            ]
+          },
+          "rnc": {
+            "type": "string",
+            "description": "RNC o cédula; no se puede repetir"
+          },
+          "pais": {
+            "type": "string"
+          },
+          "ciudad": {
+            "type": "string"
+          },
+          "direccion": {
+            "type": "string"
+          },
+          "telefono": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "contacto": {
+            "type": "string"
+          },
+          "tipoNCF": {
+            "type": "string",
+            "description": "Comprobante fijo (B01, B02, B14, B15, B16, E31, E32…) o SIN para no llevar comprobante"
+          },
+          "listaId": {
+            "type": "string"
+          },
+          "relacionada": {
+            "type": "boolean"
+          },
+          "notas": {
+            "type": "string"
+          }
+        }
+      },
+      "Proveedor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "rnc": {
+            "type": "string"
+          },
+          "ciudad": {
+            "type": "string"
+          },
+          "direccion": {
+            "type": "string"
+          },
+          "telefono": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "suministra": {
+            "type": "string"
+          },
+          "tipo606": {
+            "type": "string",
+            "description": "Tipo de bienes y servicios para el formato 606"
+          },
+          "sinNCF": {
+            "type": "boolean",
+            "description": "true si el proveedor no entrega comprobante fiscal"
+          },
+          "notas": {
+            "type": "string"
+          }
+        }
+      },
+      "Producto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string",
+            "description": "Código único (mayúsculas)"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "Producto",
+              "Servicio"
+            ]
+          },
+          "categoria": {
+            "type": "string"
+          },
+          "unidad": {
+            "type": "string"
+          },
+          "precio": {
+            "type": "number"
+          },
+          "monedaPrecio": {
+            "type": "string",
+            "enum": [
+              "DOP",
+              "USD"
+            ]
+          },
+          "costo": {
+            "type": "number",
+            "description": "Costo en RD$"
+          },
+          "stock": {
+            "type": "number",
+            "readOnly": true,
+            "description": "Existencia. Solo lectura: sube con compras y se corrige con arqueo en la app"
+          },
+          "minimo": {
+            "type": "number"
+          },
+          "pesoKg": {
+            "type": "number"
+          },
+          "pesoBrutoKg": {
+            "type": "number"
+          },
+          "hs": {
+            "type": "string",
+            "description": "Código arancelario"
+          },
+          "desc": {
+            "type": "string"
+          },
+          "origen": {
+            "type": "string",
+            "enum": [
+              "Comprado",
+              "Propio",
+              "Insumo"
+            ]
+          },
+          "activo": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LineaVentaEntrada": {
+        "type": "object",
+        "required": [
+          "cantidad"
+        ],
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "productoId": {
+            "type": "string"
+          },
+          "cantidad": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "precio": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Precio unitario en la moneda de la factura. Si falta, se usa el del producto o la lista del cliente"
+          }
+        },
+        "description": "Indica sku o productoId"
+      },
+      "VentaEntrada": {
+        "type": "object",
+        "required": [
+          "lineas"
+        ],
+        "properties": {
+          "clienteId": {
+            "type": "string"
+          },
+          "clienteRnc": {
+            "type": "string"
+          },
+          "clienteNombre": {
+            "type": "string"
+          },
+          "lineas": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/LineaVentaEntrada"
+            }
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "description": "AAAA-MM-DD"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "Local",
+              "Exportación"
+            ]
+          },
+          "moneda": {
+            "type": "string",
+            "enum": [
+              "DOP",
+              "USD"
+            ]
+          },
+          "tasa": {
+            "type": "number"
+          },
+          "condicion": {
+            "type": "string",
+            "enum": [
+              "Contado",
+              "Crédito"
+            ],
+            "default": "Contado"
+          },
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "Efectivo",
+              "Transferencia",
+              "Tarjeta",
+              "Cheque"
+            ]
+          },
+          "vence": {
+            "type": "string",
+            "format": "date",
+            "description": "AAAA-MM-DD"
+          },
+          "itbisPct": {
+            "type": "number"
+          },
+          "ncfTipo": {
+            "type": "string",
+            "description": "Tipo de NCF. Vacío = sin comprobante. Si se omite, lo decide el sistema"
+          },
+          "notas": {
+            "type": "string"
+          }
+        },
+        "description": "Indica el cliente con clienteId, clienteRnc o clienteNombre"
+      },
+      "Venta": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "num": {
+            "type": "integer"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "description": "AAAA-MM-DD"
+          },
+          "clienteId": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string"
+          },
+          "moneda": {
+            "type": "string"
+          },
+          "tasa": {
+            "type": "number"
+          },
+          "condicion": {
+            "type": "string"
+          },
+          "metodo": {
+            "type": "string"
+          },
+          "vence": {
+            "type": "string"
+          },
+          "ncfTipo": {
+            "type": "string"
+          },
+          "ncf": {
+            "type": "string"
+          },
+          "ncfVence": {
+            "type": "string"
+          },
+          "lineas": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "itbisPct": {
+            "type": "number"
+          },
+          "itbis": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "abonos": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagado": {
+            "type": "number"
+          },
+          "saldo": {
+            "type": "number"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "Pagada",
+              "Pendiente",
+              "Anulada"
+            ]
+          },
+          "usuario": {
+            "type": "string"
+          },
+          "notas": {
+            "type": "string"
+          }
+        }
+      },
+      "LineaCompraEntrada": {
+        "type": "object",
+        "required": [
+          "cantidad"
+        ],
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "productoId": {
+            "type": "string"
+          },
+          "cantidad": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "precio": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Costo unitario en la moneda de la compra"
+          },
+          "finca": {
+            "type": "string"
+          },
+          "cosecha": {
+            "type": "string",
+            "format": "date",
+            "description": "AAAA-MM-DD"
+          }
+        }
+      },
+      "CompraEntrada": {
+        "type": "object",
+        "required": [
+          "lineas"
+        ],
+        "properties": {
+          "proveedorId": {
+            "type": "string"
+          },
+          "proveedorRnc": {
+            "type": "string"
+          },
+          "proveedorNombre": {
+            "type": "string"
+          },
+          "documento": {
+            "type": "string",
+            "description": "NCF de la factura del proveedor"
+          },
+          "lineas": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "items": {
+              "$ref": "#/components/schemas/LineaCompraEntrada"
+            }
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "description": "AAAA-MM-DD"
+          },
+          "moneda": {
+            "type": "string",
+            "enum": [
+              "DOP",
+              "USD"
+            ]
+          },
+          "tasa": {
+            "type": "number"
+          },
+          "condicion": {
+            "type": "string",
+            "enum": [
+              "Contado",
+              "Crédito"
+            ],
+            "default": "Contado"
+          },
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "Efectivo",
+              "Transferencia",
+              "Tarjeta",
+              "Cheque"
+            ]
+          },
+          "vence": {
+            "type": "string",
+            "format": "date",
+            "description": "AAAA-MM-DD"
+          },
+          "itbisPct": {
+            "type": "number",
+            "default": 0
+          },
+          "notas": {
+            "type": "string"
+          }
+        }
+      },
+      "Compra": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "num": {
+            "type": "integer"
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "description": "AAAA-MM-DD"
+          },
+          "proveedorId": {
+            "type": "string"
+          },
+          "documento": {
+            "type": "string"
+          },
+          "moneda": {
+            "type": "string"
+          },
+          "tasa": {
+            "type": "number"
+          },
+          "condicion": {
+            "type": "string"
+          },
+          "lineas": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "subtotal": {
+            "type": "number"
+          },
+          "itbis": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "pagos": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "pagado": {
+            "type": "number"
+          },
+          "saldo": {
+            "type": "number"
+          },
+          "estado": {
+            "type": "string"
+          },
+          "usuario": {
+            "type": "string"
+          }
+        }
+      },
+      "Abono": {
+        "type": "object",
+        "properties": {
+          "monto": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Si falta, se aplica todo el saldo"
+          },
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "Efectivo",
+              "Transferencia",
+              "Tarjeta",
+              "Cheque"
+            ]
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "description": "AAAA-MM-DD"
+          },
+          "referencia": {
+            "type": "string"
+          }
+        }
+      },
+      "Gasto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "fecha": {
+            "type": "string",
+            "format": "date",
+            "description": "AAAA-MM-DD"
+          },
+          "categoria": {
+            "type": "string"
+          },
+          "descripcion": {
+            "type": "string"
+          },
+          "monto": {
+            "type": "number",
+            "description": "RD$, ITBIS incluido"
+          },
+          "metodo": {
+            "type": "string",
+            "enum": [
+              "Efectivo",
+              "Transferencia",
+              "Tarjeta",
+              "Cheque"
+            ]
+          },
+          "ncf": {
+            "type": "string"
+          },
+          "rnc": {
+            "type": "string"
+          },
+          "itbis": {
+            "type": "number"
+          },
+          "tipo606": {
+            "type": "string"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "const": false
+          },
+          "error": {
+            "type": "object",
+            "properties": {
+              "codigo": {
+                "type": "string"
+              },
+              "mensaje": {
+                "type": "string"
+              },
+              "detalle": {}
+            }
+          }
+        }
+      }
+    }
+  }
+}

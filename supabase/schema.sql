@@ -64,12 +64,15 @@ create table if not exists public.contadores (
 -- Rol del usuario conectado (null si no tiene perfil activo)
 create or replace function public.mi_rol() returns text
 language sql stable security definer set search_path = public as $$
-  select data->>'rol'
-  from public.registros
-  where coleccion = 'usuarios'
-    and lower(data->>'email') = lower(auth.jwt()->>'email')
-    and coalesce((data->>'activo')::boolean, true)
-  limit 1;
+  -- La función "api" del servidor (clave secreta, nunca en el navegador) actúa con permisos completos;
+  -- cada token de API limita lo que puede hacer dentro de la función.
+  select case when coalesce(auth.jwt()->>'role', '') = 'service_role' then 'Propietario' else (
+    select data->>'rol'
+    from public.registros
+    where coleccion = 'usuarios'
+      and lower(data->>'email') = lower(auth.jwt()->>'email')
+      and coalesce((data->>'activo')::boolean, true)
+    limit 1) end;
 $$;
 
 -- ¿Todavía no hay usuarios? (permite que el primero se registre como propietario)
@@ -93,13 +96,13 @@ create or replace function public.puede_escribir(col text, d jsonb) returns bool
 language sql stable security definer set search_path = public as $$
   select
     -- Documentos del negocio: cualquier usuario activo
-    (public.mi_rol() is not null and col not in ('usuarios', 'roles', 'config'))
+    (public.mi_rol() is not null and col not in ('usuarios', 'roles', 'config', 'apitokens'))
     -- Usuarios y roles: quien tenga el permiso; solo un propietario toca propietarios o el rol del sistema
     or (col in ('usuarios', 'roles') and public.tiene_permiso('usuarios')
         and (public.mi_rol() = 'Propietario'
              or (coalesce(d->>'rol', '') <> 'Propietario' and coalesce((d->>'sistema')::boolean, false) = false)))
     -- Configuración de la empresa
-    or (col = 'config' and public.tiene_permiso('config'))
+    or (col in ('config', 'apitokens') and public.tiene_permiso('config'))
     -- Arranque: el primer usuario se registra como propietario
     or (col = 'usuarios' and public.sin_usuarios()
         and lower(d->>'email') = lower(auth.jwt()->>'email') and d->>'rol' = 'Propietario');
@@ -118,7 +121,8 @@ drop policy if exists "modificar"  on public.registros;
 drop policy if exists "eliminar"   on public.registros;
 
 create policy "leer" on public.registros for select to authenticated
-  using (public.mi_rol() is not null or public.sin_usuarios());
+  using ((public.mi_rol() is not null or public.sin_usuarios())
+         and (coleccion <> 'apitokens' or public.tiene_permiso('config')));
 
 create policy "crear" on public.registros for insert to authenticated
   with check (public.puede_escribir(coleccion, data));
@@ -130,7 +134,8 @@ create policy "modificar" on public.registros for update to authenticated
 -- Eliminar: quien tenga "Eliminar registros"; usuarios, roles y configuración además requieren "Usuarios y roles"
 create policy "eliminar" on public.registros for delete to authenticated
   using (public.tiene_permiso('eliminar')
-         and (coleccion not in ('usuarios', 'roles', 'config') or public.tiene_permiso('usuarios')));
+         and (coleccion not in ('usuarios', 'roles', 'config', 'apitokens') or public.tiene_permiso('usuarios'))
+         and (coleccion <> 'apitokens' or public.tiene_permiso('config')));
 
 
 -- ---------------------------------------------------------------------

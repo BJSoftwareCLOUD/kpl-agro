@@ -14,6 +14,8 @@ Desarrollado por **SP BJ SOFTWARE** · Instagram @bjsoftware · 849-473-3173.
 | `vercel.json` | Encabezados para Vercel |
 | `supabase/schema.sql` | Tabla, permisos por rol, tiempo real y funciones atómicas de stock y NCF |
 | `supabase/functions/usuarios/` | Crea usuarios, restablece contraseñas y gestiona el cambio obligatorio del primer ingreso |
+| `supabase/functions/api/` | API para integraciones (asistente de IA): ver `API.md` |
+| `API.md`, `api/openapi.json` | Documentación de la API y especificación OpenAPI para plataformas de IA |
 | `supabase/functions/alerta-stock/` | (Opcional) Envío automático de alertas de stock bajo por correo y WhatsApp |
 
 Sin Supabase configurado, la app arranca en **modo demostración**: carga datos de ejemplo y los guarda solo en ese navegador. Los usuarios de prueba usan la contraseña `demo123`.
@@ -136,6 +138,20 @@ Las vistas previas de Vercel pueden pedir iniciar sesión en Vercel (**Deploymen
 - **Con pagos:** un administrador (permiso de anular) puede eliminar los pagos desde el detalle; con eso aparece el botón **Editar**. Las compras y facturas de contado registran su pago al guardarse.
 - **Registro:** cada edición queda en la bitácora y en el detalle se indica quién la editó y cuándo.
 - **Costo exacto:** la reversión exacta del costo en la nube requiere el `schema.sql` actualizado.
+
+## API para integraciones (asistente de IA)
+
+Permite que un asistente de IA u otro sistema consulte y registre clientes, proveedores, productos, facturas, cobros, compras, pagos y gastos, con las mismas reglas del sistema. Documentación completa en `API.md`; especificación para importar en plataformas de IA en `api/openapi.json`.
+
+Instalación (una sola vez):
+
+1. Supabase → SQL Editor: ejecuta `supabase/schema.sql` (no borra datos) y luego `supabase/verificar.sql`.
+2. Supabase → Edge Functions → *Deploy a new function* → *Via Editor*, nombre `api`, pega `supabase/functions/api/index.ts` y pulsa *Deploy*.
+3. En la función `api` → *Settings*: **desactiva "Verify JWT with legacy secret"** y guarda (el token de API no es un JWT; la función valida su propio token).
+4. En el sistema: **Configuración → API → Nuevo token**. El token se muestra una sola vez.
+5. Prueba: `curl https://sptljtbilpqidqiliaoh.supabase.co/functions/v1/api/v1/ -H "Authorization: Bearer <token>"` debe responder `"ok": true`.
+
+Seguridad: en la base solo se guarda la huella SHA-256 del token; solo quien tiene permiso de Configuración ve, crea o borra tokens; la API no borra ni anula nada; todo queda en la Bitácora como `API · <nombre del token>`. La función usa la clave secreta del proyecto que Supabase le da en el servidor: no se copia en ningún sitio.
 
 ## Funciones opcionales
 

@@ -694,7 +694,7 @@ function art(p, big) {
 const photo = (p, big) => p?.foto ? `<img src="${p.foto}" alt="${esc(p.nombre)}" loading="lazy">` : art(p, big);
 
 /* ---------------- Almacenamiento ---------------- */
-const COLS = ["productos", "clientes", "proveedores", "compras", "ventas", "cotizaciones", "ordenes", "gastos", "presupuestos", "ajustes", "usuarios", "roles", "notas", "lotes", "listas", "cajas", "bitacora", "ncf", "arqueos", "asientos", "cuentas"];
+const COLS = ["productos", "clientes", "proveedores", "compras", "ventas", "cotizaciones", "ordenes", "gastos", "presupuestos", "ajustes", "usuarios", "roles", "notas", "lotes", "listas", "cajas", "bitacora", "ncf", "arqueos", "asientos", "cuentas", "apitokens"];
 const defaultConfig = () => ({
   empresa: "KPL AGRO", rnc: "", direccion: "", telefono: "", email: "", itbis: 18, tasa: 62.5, logo: "",
   pieFactura: "Gracias por su compra. Productos frescos sujetos a disponibilidad de cosecha.",
@@ -1508,7 +1508,7 @@ function render() {
 }
 
 /* ---------------- Login ---------------- */
-const APP_VERSION = "2026.12.12-3";
+const APP_VERSION = "2026.12.14-1";
 const VENDOR = { nombre: "SP BJ SOFTWARE", instagram: "@bjsoftware", telefono: "849-473-3173" };
 /* Logo de BJ Software: hexágono con cubo */
 const bjHex = (size = 40) => `<svg viewBox="0 0 64 64" width="${size}" height="${size}" role="img" aria-label="BJ Software"><polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" fill="none" stroke="#F28C1B" stroke-width="5" stroke-linejoin="round"/><polygon points="32,19 43.5,25.5 32,32 20.5,25.5" fill="#FFB65C"/><polygon points="20.5,25.5 32,32 32,45 20.5,38.5" fill="#F59B2E"/><polygon points="43.5,25.5 32,32 32,45 43.5,38.5" fill="#DB720C"/></svg>`;
@@ -4046,6 +4046,52 @@ function userForm(u) {
 }
 
 /* ---------------- Configuración ---------------- */
+/* ---------- Configuración → API (tokens para integraciones, por ejemplo una IA) ---------- */
+const API_PERMISOS = [["leer", "Consultar datos", "Leer clientes, proveedores, productos, facturas, compras y gastos"], ["clientes", "Clientes", "Crear y modificar clientes"], ["proveedores", "Proveedores", "Crear y modificar proveedores"], ["productos", "Productos", "Crear y modificar productos y servicios (no la existencia)"],
+  ["ventas", "Facturar", "Emitir facturas: descuenta inventario y toma NCF"], ["cobros", "Cobros", "Registrar cobros a facturas"], ["compras", "Compras", "Registrar compras: suma inventario y crea lotes"], ["pagos", "Pagos a proveedores", "Registrar pagos a compras"], ["gastos", "Gastos", "Registrar gastos"]];
+const apiURL = () => { const c = cloud.cfg(); return c ? c.url.replace(/\/$/, "") + "/functions/v1/api/v1" : ""; };
+function nuevoTokenAPI() { const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789", r = crypto.getRandomValues(new Uint8Array(40)); return "kpl_" + [...r].map(x => A[x % A.length]).join(""); }
+function cfgApiHTML() {
+  const T = store.all("apitokens").slice().sort((a, b) => (b.creado || "").localeCompare(a.creado || "")), url = apiURL();
+  return `<section class="panel" style="margin-bottom:16px"><header><h2>API para integraciones</h2>${can("config") ? `<button class="btn pri sm" data-apinew>${ic("i-plus")}Nuevo token</button>` : ""}</header>
+    <p class="small" style="margin-top:0">Permite que otro sistema o un asistente de IA consulte y registre datos (clientes, productos, facturas, compras, cobros, pagos y gastos) con las mismas reglas que el sistema: numeración, NCF, inventario, lotes y contabilidad.</p>
+    ${url ? `<div class="field"><span>Dirección base de la API</span><div style="display:flex;gap:8px"><input class="input" readonly value="${esc(url)}" style="font-family:ui-monospace,Consolas,monospace;font-size:.85rem"><button class="btn sm" data-apicopy="${esc(url)}">Copiar</button></div></div>`
+      : `<div class="note">${ic("i-alert")}<span>La API funciona solo con el sistema conectado a Supabase. En modo demostración puedes crear tokens, pero no se pueden usar.</span></div>`}
+    <p class="small muted" style="margin:10px 0 0">Cada token se muestra <b>una sola vez</b> al crearlo; aquí solo se guarda su huella cifrada. Crea un token distinto por integración, con los permisos mínimos, y desactívalo si deja de usarse o se filtra.</p></section>
+  <section class="panel flush"><header style="padding:14px 18px 0"><h2>Tokens</h2><span class="small muted">${T.length}</span></header>
+    ${T.length ? `<div class="tbl-wrap" style="border:0;border-radius:0;margin-top:10px"><table class="t cards"><thead><tr><th>Nombre</th><th>Token</th><th>Permisos</th><th>Último uso</th><th>Estado</th><th></th></tr></thead><tbody>${T.map(t => `<tr><td class="full" data-l="Nombre"><b>${esc(t.nombre)}</b><br><small class="muted">Creado ${fdate((t.creado || "").slice(0, 10))} por ${esc(t.creadoPor || "")}</small></td>
+      <td data-l="Token"><code style="font-size:.8rem">${esc(t.prefijo)}…</code></td><td data-l="Permisos" class="small">${(t.permisos || []).map(p => esc((API_PERMISOS.find(x => x[0] === p) || [p, p])[1])).join(", ")}</td>
+      <td data-l="Último uso" class="small">${t.ultimoUso ? fdate(t.ultimoUso.slice(0, 10)) + " " + t.ultimoUso.slice(11, 16) : '<span class="muted">Nunca</span>'}</td>
+      <td data-l="Estado">${t.activo === false ? `<span class="chip bad">Desactivado</span>` : `<span class="chip ok">Activo</span>`}</td>
+      <td class="row-acts-cell">${can("config") ? `<div class="row-acts"><button class="btn sm" data-apitog="${t.id}">${t.activo === false ? "Activar" : "Desactivar"}</button><button class="btn sm icon ghost danger" data-apidel="${t.id}" title="Eliminar token" aria-label="Eliminar token">${ic("i-trash")}</button></div>` : ""}</td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty" style="padding:24px">Todavía no hay tokens. Crea uno para conectar la IA.</div>`}</section>`;
+}
+function bindCfgApi(el) {
+  $$("[data-apicopy]", el).forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.apicopy); toast("Copiado"); } catch { toast("No se pudo copiar; selecciónalo a mano.", "err"); } });
+  $("[data-apinew]", el)?.addEventListener("click", () => {
+    const m = modal({ title: "Nuevo token de API", body: `<form class="grid" data-f><label class="field"><span>Nombre (para reconocerlo)</span><input class="input" name="nombre" placeholder="Ej. Asistente IA de facturación"></label>
+      <div class="field"><span>Permisos</span><div class="grid" style="gap:8px">${API_PERMISOS.map(([k, t, dsc]) => `<label class="switch" style="align-items:flex-start"><input type="checkbox" name="p_${k}" ${["leer", "clientes", "productos", "ventas", "compras", "gastos"].includes(k) ? "checked" : ""} style="margin-top:3px"><span><b>${t}</b><br><small class="muted">${dsc}</small></span></label>`).join("")}</div></div>
+      <label class="field"><span>Vence (opcional)</span><input class="input" type="date" name="vence"></label></form>`,
+      foot: `<button class="btn" data-close>Cancelar</button><button class="btn pri" data-save>Crear token</button>` });
+    m.$("[data-save]").onclick = async () => {
+      const F = m.$("[data-f]"), nombre = F.nombre.value.trim(), permisos = API_PERMISOS.map(x => x[0]).filter(k => F["p_" + k].checked);
+      if (!nombre) return toast("Escribe un nombre para el token.", "err"); if (!permisos.length) return toast("Marca al menos un permiso.", "err");
+      const tk = nuevoTokenAPI();
+      store.put("apitokens", { nombre, prefijo: tk.slice(0, 12), hash: await sha(tk), permisos, activo: true, creado: new Date().toISOString(), creadoPor: S.user.nombre, ...(F.vence.value ? { vence: F.vence.value } : {}) });
+      audit("Creó", "API", `Token "${nombre}" con permisos: ${permisos.join(", ")}`); m.close(); route();
+      const url = apiURL(), txt = `Dirección base: ${url || "(conecta el sistema a Supabase)"}\nEncabezado: Authorization: Bearer ${tk}`;
+      const m2 = modal({ title: "Token creado", size: "narrow", body: `<div class="note" style="margin-bottom:12px">${ic("i-alert")}<span><b>Cópialo ahora.</b> Por seguridad no se volverá a mostrar. Si se pierde, crea otro y elimina este.</span></div>
+        <label class="field"><span>Token</span><textarea class="input" rows="3" readonly style="font-family:ui-monospace,Consolas,monospace;font-size:.85rem">${esc(tk)}</textarea></label>
+        ${url ? `<label class="field" style="margin-top:10px"><span>Dirección base</span><input class="input" readonly value="${esc(url)}" style="font-family:ui-monospace,Consolas,monospace;font-size:.85rem"></label>` : ""}
+        <p class="small muted" style="margin:10px 0 0">Se envía en cada llamada con el encabezado <code>Authorization: Bearer &lt;token&gt;</code>. Trátalo como una contraseña: no lo publiques ni lo pongas en el navegador.</p>`,
+        foot: `<button class="btn" data-copy>Copiar token y dirección</button><button class="btn pri" data-close>Listo</button>` });
+      m2.$("[data-copy]").onclick = async () => { try { await navigator.clipboard.writeText(txt); toast("Copiado"); } catch { toast("No se pudo copiar; selecciónalo a mano.", "err"); } };
+    };
+  });
+  $$("[data-apitog]", el).forEach(b => b.onclick = () => { const t = store.get("apitokens", b.dataset.apitog); if (!t) return; t.activo = t.activo === false; store.put("apitokens", t); audit(t.activo ? "Activó" : "Desactivó", "API", `Token "${t.nombre}"`); route(); toast(t.activo ? "Token activado" : "Token desactivado: deja de funcionar de inmediato"); });
+  $$("[data-apidel]", el).forEach(b => b.onclick = async () => { const t = store.get("apitokens", b.dataset.apidel); if (!t) return; if (!await confirmBox(`El token <b>${esc(t.nombre)}</b> dejará de funcionar de inmediato y no se puede recuperar.`, { ok: "Eliminar token", danger: true })) return; store.del("apitokens", t.id); audit("Eliminó", "API", `Token "${t.nombre}"`); route(); toast("Token eliminado"); });
+}
+
 function descargarRespaldo() { downloadText(`respaldo-${norm(store.config.empresa).replace(/\W+/g, "-")}-${today()}.json`, JSON.stringify({ app: "kplagro", version: 1, fecha: new Date().toISOString(), config: store.config, data: store.data }), "application/json"); audit("Descargó", "Respaldo", "Respaldo completo de los datos"); }
 /* ---------- Ayudas para cuentas, centros y origen en formularios ---------- */
 function ctaOptions(filtro, sel, vacio) { return (vacio ? `<option value="">${esc(vacio)}</option>` : "") + ["A", "P", "K", "I", "C", "G"].map(t => { const L = cuentas().filter(c => c.tipo === t && filtro(c)); return L.length ? `<optgroup label="${TIPOS_CTA[t]}">${L.map(c => `<option value="${c.codigo}" ${c.codigo === sel ? "selected" : ""}>${c.codigo} · ${esc(c.nombre)}</option>`).join("")}</optgroup>` : ""; }).join(""); }
@@ -4134,9 +4180,10 @@ function bindCfgContabilidad(el) {
 VIEWS.config = el => {
   const c = store.config; const tab = S.cfgTab ||= "empresa"; const sb = cloud.cfg() || {};
   el.innerHTML = `<div class="vhead"><div><h1>Configuración</h1><p>Datos de la empresa, apariencia, nube y respaldos.</p></div></div>
-  <div class="tabs" data-tabs>${[["empresa", "Empresa"], ["funciones", "Funciones"], ...(feat("ncf") ? [["ncf", "Comprobantes"]] : []), ...(feat("alertas") ? [["alertas", "Alertas"]] : []), ...(feat("contabilidad") ? [["contabilidad", "Contabilidad"]] : []), ["apariencia", "Apariencia"], ["nube", "Nube"], ["datos", "Respaldo"]].map(([k, l]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
-  <div style="max-width:${tab === "contabilidad" ? 980 : 820}px">
+  <div class="tabs" data-tabs>${[["empresa", "Empresa"], ["funciones", "Funciones"], ...(feat("ncf") ? [["ncf", "Comprobantes"]] : []), ...(feat("alertas") ? [["alertas", "Alertas"]] : []), ...(feat("contabilidad") ? [["contabilidad", "Contabilidad"]] : []), ...(can("config") ? [["api", "API"]] : []), ["apariencia", "Apariencia"], ["nube", "Nube"], ["datos", "Respaldo"]].map(([k, l]) => `<button data-t="${k}" class="${tab === k ? "on" : ""}">${l}</button>`).join("")}</div>
+  <div style="max-width:${tab === "contabilidad" || tab === "api" ? 980 : 820}px">
   ${tab === "contabilidad" ? cfgContabilidadHTML() : ""}
+  ${tab === "api" ? cfgApiHTML() : ""}
   ${tab === "empresa" ? `<section class="panel"><form class="grid" data-f>
     <div class="uploader"><div class="prev" data-logo>${c.logo ? `<img src="${c.logo}" alt="Logo">` : brandMark()}</div><div class="grid" style="gap:8px"><label class="btn sm" style="width:max-content">${ic("i-up")}Subir logo<input type="file" accept="image/*" hidden data-file></label>${c.logo ? `<button type="button" class="btn sm ghost" data-nologo>Quitar logo</button>` : ""}<span class="tiny muted">Aparece en el menú, el inicio de sesión y las facturas impresas.</span></div></div>
     <div class="grid g2"><label class="field"><span>Nombre de la empresa</span><input class="input" name="empresa" value="${esc(c.empresa)}"></label><label class="field"><span>RNC</span><input class="input" name="rnc" value="${esc(c.rnc)}"></label>
@@ -4178,6 +4225,7 @@ VIEWS.config = el => {
   </div>`;
   $("[data-tabs]", el).onclick = e => { const b = e.target.closest("button"); if (b) { S.cfgTab = b.dataset.t; route(); } };
   if (tab === "contabilidad") bindCfgContabilidad(el);
+  if (tab === "api") bindCfgApi(el);
   if (tab === "empresa") {
     const F = $("[data-f]", el); let logo = c.logo;
     $("[data-file]", el).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { logo = await compressImage(f, 400); $("[data-logo]", el).innerHTML = `<img src="${logo}" alt="Logo">`; } catch { toast("No se pudo leer la imagen.", "err"); } };
