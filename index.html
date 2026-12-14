@@ -101,6 +101,14 @@ h3{font-size:1rem;font-weight:700}
 .login-form form{width:min(400px,100%);display:grid;gap:12px}
 .amb-prueba{position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:9999;background:#E5672A;color:#fff;font:700 .72rem/1 var(--font);letter-spacing:.06em;padding:5px 14px;border-radius:0 0 10px 10px;box-shadow:0 2px 8px rgba(0,0,0,.18);pointer-events:none;white-space:nowrap}
 body.prueba{box-shadow:inset 0 3px 0 #E5672A}
+.evi{margin-top:18px;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.evi-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.evi-list{display:grid;gap:8px;margin-top:10px}
+.evi-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2)}
+.evi-nm{flex:1;min-width:0;display:grid}.evi-nm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.evi-ic{flex:none;width:38px;height:38px;border-radius:9px;display:grid;place-items:center;font:800 .66rem/1 var(--font);letter-spacing:.04em;color:#fff}
+.evi-ic.pdf{background:#D4271F}.evi-ic.img{background:#1F6FB2}
+.evi-clip{font-size:.8rem;font-weight:600;color:var(--muted)}
 .first{min-height:100%;display:grid;place-items:center;padding:24px;background:var(--bg)}
 .first-card{width:min(440px,100%);background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:28px;display:grid;gap:12px;box-shadow:var(--shadow)}
 .demo-users{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
@@ -1163,9 +1171,12 @@ const brutoOf = lineas => r2(lineas.reduce((a, l) => a + (+l.cant || 0) * (+(l.p
 const pesoTxt = kg => `${qty(kg)} kg · ${qty(r2(kg / LB))} lb`;
 
 /* Existencias: en la nube se mueven con una función atómica de Postgres para que dos ventas simultáneas no se pisen */
-async function moverStock(items, { negativo = false } = {}) {
+async function moverStock(items, { negativo = false, revertir = false } = {}) {
   items = items.filter(i => !esServicio(producto(i.id)));
-  const m = {}; items.forEach(i => { if (!i.delta) return; m[i.id] ||= { id: i.id, delta: 0 }; m[i.id].delta = r2(m[i.id].delta + i.delta); if (i.costo != null) m[i.id].costo = i.costo; });
+  const m = {}; items.forEach(i => { if (!i.delta) return; const x = m[i.id] ||= { id: i.id, delta: 0 };
+    if (i.costo != null) { const q0 = Math.abs(x._q || 0), q1 = Math.abs(i.delta); x.costo = x.costo != null && q0 + q1 ? r2((x.costo * q0 + i.costo * q1) / (q0 + q1)) : i.costo; x._q = q0 + q1; }
+    x.delta = r2(x.delta + i.delta); if (revertir) x.revertir = true; });
+  Object.values(m).forEach(x => delete x._q);
   const list = Object.values(m).filter(i => i.delta); if (!list.length) return;
   const before = Object.fromEntries(list.map(i => [i.id, producto(i.id)?.stock ?? 0]));
   let done = false;
@@ -1176,7 +1187,9 @@ async function moverStock(items, { negativo = false } = {}) {
   }
   if (!done) {
     for (const i of list) { const p = producto(i.id); if (!p) throw new Error("Un producto ya no existe en el catálogo."); if (!negativo && p.stock + i.delta < -1e-9) throw new Error(`No hay suficiente ${p.nombre}: quedan ${qty(p.stock)}.`); }
-    list.forEach(i => { const p = producto(i.id); const st = Math.max(0, p.stock); if (i.costo != null && i.delta > 0) p.costo = r2((st * p.costo + i.delta * i.costo) / (st + i.delta || 1)); p.stock = r2(p.stock + i.delta); store.put("productos", p, true); });
+    list.forEach(i => { const p = producto(i.id); const st = Math.max(0, p.stock); if (i.costo != null && i.delta > 0) p.costo = r2((st * p.costo + i.delta * i.costo) / (st + i.delta || 1));
+      else if (i.costo != null && i.revertir && i.delta < 0 && p.stock + i.delta > 1e-9) p.costo = r2((p.stock * p.costo + i.delta * i.costo) / (p.stock + i.delta));
+      p.stock = r2(p.stock + i.delta); store.put("productos", p, true); });
     store.save();
   }
   const cruzaron = list.map(i => producto(i.id)).filter(p => p && p.stock <= p.minimo && before[p.id] > p.minimo);
@@ -1495,7 +1508,7 @@ function render() {
 }
 
 /* ---------------- Login ---------------- */
-const APP_VERSION = "2026.12.12-1";
+const APP_VERSION = "2026.12.12-3";
 const VENDOR = { nombre: "SP BJ SOFTWARE", instagram: "@bjsoftware", telefono: "849-473-3173" };
 /* Logo de BJ Software: hexágono con cubo */
 const bjHex = (size = 40) => `<svg viewBox="0 0 64 64" width="${size}" height="${size}" role="img" aria-label="BJ Software"><polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" fill="none" stroke="#F28C1B" stroke-width="5" stroke-linejoin="round"/><polygon points="32,19 43.5,25.5 32,32 20.5,25.5" fill="#FFB65C"/><polygon points="20.5,25.5 32,32 32,45 20.5,38.5" fill="#F59B2E"/><polygon points="43.5,25.5 32,32 32,45 43.5,38.5" fill="#DB720C"/></svg>`;
@@ -1999,6 +2012,7 @@ function docEditor(kind) {
     let editing = null, fromCot = null;
     if (kind === "cotizacion") d.valida = addDays(today(), 15);
     if (ctx.edit) { editing = store.get(K.col, ctx.edit); if (editing) d = JSON.parse(JSON.stringify(editing)); }
+    if (kind === "compra" && ctx.editCompra) { editing = store.get("compras", ctx.editCompra); if (editing) { d = JSON.parse(JSON.stringify(editing)); d.moneda ||= "DOP"; d.tasa ||= cfg.tasa; d.metodo ||= "Efectivo"; } }
     if (kind === "venta" && ctx.editVenta) { editing = store.get("ventas", ctx.editVenta); if (editing) { d = JSON.parse(JSON.stringify(editing)); d.ncfTipo ||= ""; } }
     if (ctx.fromCot) { fromCot = store.get("cotizaciones", ctx.fromCot); if (fromCot) Object.assign(d, { clienteId: fromCot.clienteId, tipo: fromCot.tipo, moneda: fromCot.moneda, tasa: fromCot.tasa, ambas: !!fromCot.ambas, itbisPct: fromCot.itbisPct, notas: fromCot.notas, lineas: JSON.parse(JSON.stringify(fromCot.lineas)) }); }
     if (ctx.fromCompraProd) { const p = producto(ctx.fromCompraProd); if (p) d.lineas.push({ productoId: p.id, nombre: p.nombre, unidad: p.unidad, pesoKg: p.pesoKg || 0, cant: Math.max(1, p.minimo * 2 - p.stock), precio: p.costo }); }
@@ -2010,7 +2024,7 @@ function docEditor(kind) {
     const enFactura = {}; if (kind === "venta" && editing) editing.lineas.forEach(l => enFactura[l.productoId] = (enFactura[l.productoId] || 0) + l.cant);
     Object.defineProperty(d, "_ef", { value: enFactura, enumerable: false, writable: true });
     const ncfOpts = () => Object.keys(NCF_TIPOS).filter(t => t !== "B04" && t !== "E34" && t.startsWith(cfg.ncfModo === "E" ? "E" : "B"));
-    el.innerHTML = `<div class="vhead"><div><h1>${editing ? (kind === "venta" ? "Editar factura #" : "Editar cotización #") + num : K.title}</h1><p>${{ venta: editing ? `Editando la factura #${num}${editing.ncf ? " · NCF " + editing.ncf : ""}. Al guardar, el inventario se ajusta con la diferencia.` : `Factura ${nTxt}${fromCot ? " · desde la cotización #" + fromCot.num : ""}. Al emitirla se descuenta del inventario.`, cotizacion: `Cotización ${nTxt}. No afecta el inventario hasta convertirla en factura.`, compra: `Compra ${nTxt}. Al registrarla se suma al inventario${feat("lotes") ? ", se crean los lotes" : ""} y se actualiza el costo.` }[kind]}</p></div>
+    el.innerHTML = `<div class="vhead"><div><h1>${editing ? ({ venta: "Editar factura #", compra: "Editar compra #" }[kind] || "Editar cotización #") + num : K.title}</h1><p>${{ venta: editing ? `Editando la factura #${num}${editing.ncf ? " · NCF " + editing.ncf : ""}. Al guardar, el inventario se ajusta con la diferencia.` : `Factura ${nTxt}${fromCot ? " · desde la cotización #" + fromCot.num : ""}. Al emitirla se descuenta del inventario.`, cotizacion: `Cotización ${nTxt}. No afecta el inventario hasta convertirla en factura.`, compra: editing ? `Editando la compra #${num}. Al guardar, el inventario${feat("lotes") ? ", los lotes" : ""} y el costo se recalculan con los datos nuevos.` : `Compra ${nTxt}. Al registrarla se suma al inventario${feat("lotes") ? ", se crean los lotes" : ""} y se actualiza el costo.` }[kind]}</p></div>
       <div class="acts"><a class="btn" href="#${K.back}">Volver al listado</a></div></div>
     <div class="doc"><div class="grid" style="gap:16px">
       <section class="panel"><header><h2>Datos generales</h2><span class="small muted" data-lista></span></header><div class="grid g3" data-head>
@@ -2030,6 +2044,7 @@ function docEditor(kind) {
         <div class="lines" data-lines></div>
         <button class="addline" data-add>${ic("i-plus")}Agregar productos</button></section>
       ${kind === "venta" && feat("exportacion") ? `<section class="panel" data-embp><header><h2>Datos de embarque</h2><span class="small muted">Para la factura comercial y el packing list. Puedes completarlos después.</span></header>${embFieldsHTML(d.emb)}</section>` : ""}
+      ${kind !== "cotizacion" ? eviEditorHTML(kind === "venta" ? "ventas" : "compras", d) : ""}
       <section class="panel"><label class="field"><span>${kind === "cotizacion" ? "Condiciones y notas para el cliente" : "Notas"}</span><textarea class="input" name="notas" rows="3" placeholder="${kind === "cotizacion" ? "Tiempo de entrega, Incoterm (FOB, CIF), forma de pago…" : kind === "venta" ? "Instrucciones de entrega…" : "Calidad recibida, observaciones…"}">${esc(d.notas || "")}</textarea></label></section>
     </div>
     <aside class="sum"><section class="panel"><header><h2>Resumen</h2></header><div class="totals" data-totals></div>
@@ -2103,6 +2118,7 @@ function docEditor(kind) {
     $("[name=itbisPct]", el).onchange = e => { d.itbisPct = +e.target.value; totals(); };
     $("[data-ambas]", el)?.addEventListener("change", e => { d.ambas = e.target.checked; if (!d.tasa) d.tasa = cfg.tasa; syncHead(); totals(); });
     $("[name=notas]", el).oninput = e => d.notas = e.target.value;
+    bindEviEditor(el, d);
     $("[data-newparty]", el).onclick = () => partyForm(K.party, null, saved => { const sel = head.querySelector("[name=party]"); sel.insertAdjacentHTML("beforeend", `<option value="${saved.id}">${esc(saved.nombre)}</option>`); sel.value = saved.id; sel.dispatchEvent(new Event("change", { bubbles: true })); });
     $("[data-add]", el).onclick = () => picker(kind, d, cur(), () => drawLines());
     $("[data-save]", el).onclick = async e => { const b = e.currentTarget; if (b.disabled) return; const embp = $("[data-embp]", el); if (embp && d.tipo === "Exportación") d.emb = readEmb(embp); else if (kind === "venta") d.emb = {}; b.disabled = true; try { await saveDoc(kind, d, { editing, fromCot, num }); } finally { b.disabled = false; } };
@@ -2154,7 +2170,8 @@ async function saveDoc(kind, d, { editing, fromCot }) {
       v.abonos = v.condicion === "Contado" ? [{ fecha: v.fecha, monto: v.total, metodo: v.metodo || "Efectivo", usuario: S.user.nombre }] : []; v.pagado = v.condicion === "Contado" ? v.total : 0; v.estado = v.condicion === "Contado" ? "Pagada" : "Pendiente";
       store.put("ventas", v);
       audit("Modificó", "Ventas", `Factura #${v.num}: ${cliente(v.clienteId).nombre} · ${money(viejo.total, viejo.moneda)} → ${money(v.total, v.moneda)}`);
-      toast(`Factura #${v.num} actualizada`); go("ventas"); setTimeout(() => ventaDetail(v), 60);
+      const vEd = await subirPendientes("ventas", v, d);
+      toast(`Factura #${v.num} actualizada`); go("ventas"); setTimeout(() => ventaDetail(vEd), 60);
     } else if (kind === "venta") {
       const v = { ...d, usuario: S.user.nombre, tasa: d.moneda === "USD" ? +d.tasa : store.config.tasa, vence: d.condicion === "Crédito" ? (d.vence || addDays(d.fecha, store.config.diasCredito)) : "", cotizacionId: fromCot?.id || "" };
       if (v.condicion === "Crédito") delete v.metodo;
@@ -2168,7 +2185,28 @@ async function saveDoc(kind, d, { editing, fromCot }) {
       store.put("ventas", v);
       if (fromCot) { fromCot.estado = "Facturada"; fromCot.ventaId = v.id; store.put("cotizaciones", fromCot); }
       audit("Emitió", "Ventas", `Factura #${v.num}${v.ncf ? " · " + v.ncf : ""} a ${cliente(v.clienteId).nombre} por ${money(v.total, v.moneda)}`);
-      toast(`Factura #${v.num} emitida`); go("ventas"); setTimeout(() => ventaDetail(v, true), 60);
+      const vNu = await subirPendientes("ventas", v, d);
+      toast(`Factura #${v.num} emitida`); go("ventas"); setTimeout(() => ventaDetail(vNu, true), 60);
+    } else if (kind === "compra" && editing) {
+      const viejo = store.get("compras", editing.id);
+      if (!viejo || viejo.estado === "Anulada" || pagosCompra(viejo).length) throw new Error("Esta compra ya tiene pagos o fue anulada; no se puede editar.");
+      if (feat("lotes") && viejo.lineas.some(l => { const lt = store.get("lotes", l.loteId); return lt && lt.disponible < lt.cantidad - 1e-9; })) throw new Error("No se puede editar: parte de sus lotes ya se vendió. Haz un ajuste de inventario.");
+      const c = { ...viejo, ...d, id: viejo.id, num: viejo.num, v: viejo.v, usuario: viejo.usuario, editadaPor: S.user.nombre, editadaEl: today(), estado: d.condicion === "Contado" ? "Pagada" : "Pendiente" };
+      if (c.moneda !== "USD") { delete c.moneda; delete c.tasa; } else c.tasa = +c.tasa || store.config.tasa;
+      delete c.tipo; delete c.emb; delete c.pagadaEl; if (c.condicion === "Crédito") delete c.metodo;
+      c.pagos = c.condicion === "Contado" ? [{ fecha: c.fecha, monto: c.total, metodo: c.metodo || "Efectivo", usuario: S.user.nombre }] : []; c.pagado = c.condicion === "Contado" ? c.total : 0; if (c.estado === "Pagada") c.pagadaEl = c.fecha;
+      const neto = {}; viejo.lineas.forEach(l => neto[l.productoId] = (neto[l.productoId] || 0) - l.cant); c.lineas.forEach(l => neto[l.productoId] = (neto[l.productoId] || 0) + l.cant);
+      for (const [id, dl] of Object.entries(neto)) { const p = producto(id); if (p && !esServicio(p) && p.stock + dl < -1e-9) throw new Error(`No se puede: ya se vendió parte de ${p.nombre} de esta compra (quedan ${qty(p.stock)}). Haz un ajuste de inventario.`); }
+      const kOld = tasaDe(viejo), kNew = tasaDe(c);
+      await moverStock(viejo.lineas.map(l => ({ id: l.productoId, delta: -l.cant, costo: r2(l.precio * kOld) })), { negativo: true, revertir: true });
+      try { await moverStock(c.lineas.map(l => ({ id: l.productoId, delta: l.cant, costo: r2(l.precio * kNew) })), { negativo: true }); }
+      catch (x) { await moverStock(viejo.lineas.map(l => ({ id: l.productoId, delta: l.cant, costo: r2(l.precio * kOld) })), { negativo: true }); throw x; }
+      if (feat("lotes")) { viejo.lineas.forEach(l => { if (l.loteId && store.get("lotes", l.loteId)) store.del("lotes", l.loteId); }); c.lineas.forEach(l => { delete l.loteId; delete l.lote; }); }
+      if (feat("lotes")) c.lineas.forEach((l, i) => { if (esServicio(producto(l.productoId))) return; const lote = store.put("lotes", { codigo: `L${(l.cosecha || c.fecha).replace(/-/g, "").slice(2)}-${c.num}-${i + 1}`, productoId: l.productoId, finca: l.finca || proveedor(c.proveedorId).nombre, cosecha: l.cosecha || c.fecha, fecha: c.fecha, compraId: c.id, compraNum: c.num, proveedorId: c.proveedorId, cantidad: l.cant, disponible: l.cant }, true); l.loteId = lote.id; l.lote = lote.codigo; });
+      store.put("compras", c); store.save();
+      audit("Modificó", "Compras", `Compra #${c.num}: ${proveedor(c.proveedorId).nombre} · ${money(viejo.total, viejo.moneda)} → ${money(c.total, c.moneda)}`);
+      const cEd = await subirPendientes("compras", c, d);
+      toast(`Compra #${c.num} actualizada. Inventario recalculado.`); go("compras"); setTimeout(() => compraDetail(cEd), 60);
     } else if (kind === "compra") {
       const c = { ...d, usuario: S.user.nombre, estado: d.condicion === "Contado" ? "Pagada" : "Pendiente" };
       c.pagos = d.condicion === "Contado" ? [{ fecha: c.fecha, monto: c.total, metodo: d.metodo || "Efectivo", usuario: S.user.nombre }] : []; c.pagado = d.condicion === "Contado" ? c.total : 0;
@@ -2179,8 +2217,9 @@ async function saveDoc(kind, d, { editing, fromCot }) {
       if (feat("lotes")) c.lineas.forEach((l, i) => { if (esServicio(producto(l.productoId))) return; const lote = store.put("lotes", { codigo: `L${(l.cosecha || c.fecha).replace(/-/g, "").slice(2)}-${c.num}-${i + 1}`, productoId: l.productoId, finca: l.finca || proveedor(c.proveedorId).nombre, cosecha: l.cosecha || c.fecha, fecha: c.fecha, compraId: c.id || "", compraNum: c.num, proveedorId: c.proveedorId, cantidad: l.cant, disponible: l.cant }, true); l.loteId = lote.id; l.lote = lote.codigo; });
       store.put("compras", c);
       if (feat("lotes")) c.lineas.forEach(l => { const lt = store.get("lotes", l.loteId); if (lt) { lt.compraId = c.id; store.put("lotes", lt, true); } }); store.save();
-      audit("Registró", "Compras", `Compra #${c.num} a ${proveedor(c.proveedorId).nombre} por ${money(c.total)}`);
-      toast(`Compra #${c.num} registrada. Inventario actualizado.`); go("compras");
+      audit("Registró", "Compras", `Compra #${c.num} a ${proveedor(c.proveedorId).nombre} por ${money(c.total, c.moneda)}`);
+      const cNu = await subirPendientes("compras", c, d);
+      toast(`Compra #${c.num} registrada. Inventario actualizado.`); go("compras"); if ((cNu.adjuntos || []).length) setTimeout(() => compraDetail(cNu), 60);
     } else {
       const q = editing ? { ...editing, ...d } : { ...d, num: await nextNum("cotizaciones", 301), usuario: S.user.nombre, estado: "Pendiente" };
       delete q.emb; delete q.metodo;
@@ -2212,7 +2251,7 @@ function docList(o) {
       const vivos = list.filter(d => d.estado !== "Anulada" && d.estado !== "Rechazada");
       $("[data-sum]", el).textContent = `${list.length} documentos · ${money(vivos.reduce((a, d) => a + toDOP(d), 0))} en el período`;
       $("[data-out]", el).innerHTML = list.length ? `<div class="tbl-wrap"><table class="t cards"><thead><tr><th>No.</th><th>${partyCol === "clientes" ? "Cliente" : "Proveedor"}</th><th>Fecha</th>${o.col !== "compras" ? "<th>Tipo</th>" : "<th>Comprobante</th>"}<th>Usuario</th><th class="r">Total</th><th>Estado</th><th></th></tr></thead><tbody>
-      ${pg.slice(list).map(d => `<tr class="click" data-id="${d.id}"><td data-l="No."><b>#${d.num}</b></td><td class="full" data-l="${partyCol === "clientes" ? "Cliente" : "Proveedor"}"><b>${esc((partyCol === "clientes" ? cliente : proveedor)(d[key]).nombre)}</b></td><td data-l="Fecha">${fdate(d.fecha)}</td>
+      ${pg.slice(list).map(d => `<tr class="click" data-id="${d.id}"><td data-l="No."><b>#${d.num}</b>${(d.adjuntos || []).length ? ` <span class="evi-clip" title="${d.adjuntos.length} evidencia${d.adjuntos.length === 1 ? "" : "s"}">📎${d.adjuntos.length > 1 ? d.adjuntos.length : ""}</span>` : ""}</td><td class="full" data-l="${partyCol === "clientes" ? "Cliente" : "Proveedor"}"><b>${esc((partyCol === "clientes" ? cliente : proveedor)(d[key]).nombre)}</b></td><td data-l="Fecha">${fdate(d.fecha)}</td>
         ${o.col !== "compras" ? `<td data-l="Tipo" class="hide-m">${d.tipo === "Exportación" ? `<span class="chip info plain">Exportación · US$</span>` : `<span class="chip plain">Local</span>`}</td>` : `<td data-l="Comprobante" class="hide-m">${esc(d.documento || "—")}</td>`}
         <td data-l="Usuario" class="hide-m">${esc(d.usuario || "")}</td><td class="n" data-l="Total"><b>${money(d.total, d.moneda || "DOP")}</b>${o.col === "ventas" && d.estado === "Pendiente" && d.pagado ? `<br><small class="muted">Saldo ${money(saldo(d), d.moneda)}</small>` : o.col === "compras" && d.estado === "Pendiente" && pagadoCompra(d) ? `<br><small class="muted">Saldo ${money(saldoCompra(d))}</small>` : ""}</td>
         <td data-l="Estado">${estadoChip(o.col === "ventas" && d.estado === "Pendiente" && d.vence && d.vence < today() ? "Vencida" : d.estado)}</td>
@@ -2248,6 +2287,115 @@ function linesTable(d, withCost) {
   return `<div class="tbl-wrap" style="margin:14px 0"><table class="t"><thead><tr><th>Producto</th><th class="r">Cant.</th><th class="r">Precio</th><th class="r">Total</th>${withCost ? '<th class="r">Costo</th>' : ""}</tr></thead><tbody>${d.lineas.map(l => `<tr><td><div class="cell-main"><span class="thumb" style="width:36px;height:36px">${photo(producto(l.productoId) || l)}</span><span><b>${esc(l.nombre)}</b><small>${esc(l.unidad || "")}${l.devuelto ? ` · devuelto ${qty(l.devuelto)}` : ""}${feat("lotes") && (l.lotes?.length || l.lote) ? ` · lote ${esc(l.lote || l.lotes.map(x => x.codigo).join(", "))}` : ""}</small></span></div></td><td class="n">${lineQty(l)}</td><td class="n">${money(uvPrice(l), cur)}</td><td class="n"><b>${money(l.cant * l.precio, cur)}</b></td>${withCost ? `<td class="n muted">${money(l.cant * (l.costo || 0))}</td>` : ""}</tr>`).join("")}</tbody></table></div>
   <div class="totals" style="max-width:320px;margin-left:auto"><div><span class="muted">Subtotal</span><span>${money(d.subtotal, cur)}</span></div><div><span class="muted">${+d.itbisPct ? "ITBIS " + d.itbisPct + "%" : "Exento"}</span><span>${money(d.itbis, cur)}</span></div><div class="grand"><span>Total</span><span>${money(d.total, cur)}</span></div>${cur === "USD" ? `<div class="small muted"><span>Tasa ${d.tasa}</span><span>${money(d.total * d.tasa)}</span></div>` : ""}${kg && feat("unidades") ? `<div class="small muted"><span>Peso neto</span><span>${pesoTxt(kg)}</span></div>` : ""}</div>`;
 }
+/* ---------------- Evidencias (PDF e imágenes adjuntas a compras y ventas) ----------------
+   Nube: se guardan en Supabase Storage (bucket privado "evidencias"); el documento solo guarda la ruta.
+   Modo local / demostración: se guardan dentro del navegador, con un límite de tamaño menor. */
+const EVI_BUCKET = "evidencias", EVI_MAX_NUBE = 10 * 1024 * 1024, EVI_MAX_LOCAL = 900 * 1024;
+const eviTam = n => n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+const eviNombreSeguro = n => norm(n).replace(/[^a-z0-9._-]+/g, "-").replace(/-+/g, "-").slice(-80) || "archivo";
+const blobAData = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(b); });
+function imagenABlob(file, max) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); c.toBlob(b => b ? res(b) : rej(new Error("No se pudo procesar la imagen.")), "image/jpeg", .82); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error(`«${file.name}» no es una imagen que el navegador pueda leer. Usa JPG, PNG o PDF.`)); };
+    img.src = url;
+  });
+}
+async function prepararEvidencia(file) {
+  const nube = cloud.on, max = nube ? EVI_MAX_NUBE : EVI_MAX_LOCAL;
+  const esPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name), esImg = (file.type || "").startsWith("image/") || /\.(jpe?g|png|webp|heic|heif|gif)$/i.test(file.name);
+  if (!esPdf && !esImg) throw new Error(`«${file.name}»: solo se aceptan PDF o imágenes (JPG, PNG).`);
+  let blob = file, tipo = "application/pdf", nombre = file.name;
+  if (esImg) { blob = await imagenABlob(file, nube ? 2000 : 1400); tipo = "image/jpeg"; nombre = file.name.replace(/\.[^.]+$/, "") + ".jpg"; }
+  if (blob.size > max) throw new Error(`«${file.name}» pesa ${eviTam(blob.size)}; el máximo ${nube ? "" : "en modo demostración "}es ${eviTam(max)}.`);
+  return { blob, tipo, nombre, tam: blob.size };
+}
+async function subirEvidencias(col, docId, files) {
+  const nuevos = [], errores = [];
+  for (const f of files) {
+    try {
+      const x = await prepararEvidencia(f), id = uid();
+      const a = { id, nombre: x.nombre, tipo: x.tipo, tam: x.tam, fecha: today(), usuario: S.user.nombre };
+      if (cloud.on) {
+        a.ruta = `${col}/${docId}/${id}-${eviNombreSeguro(x.nombre)}`;
+        const { error } = await cloud.sb.storage.from(EVI_BUCKET).upload(a.ruta, x.blob, { contentType: x.tipo, upsert: false });
+        if (error) throw new Error(/bucket not found/i.test(error.message) ? "Falta crear el espacio de evidencias en Supabase: ejecuta el schema.sql actualizado." : /row-level security|unauthorized|403/i.test(error.message) ? "Supabase no permitió subir el archivo: ejecuta el schema.sql actualizado." : error.message);
+      } else a.data = await blobAData(x.blob);
+      nuevos.push(a);
+    } catch (e) { errores.push(e.message); }
+  }
+  if (nuevos.length) {
+    const doc = store.get(col, docId); if (!doc) return { nuevos: [], errores: [...errores, "El documento ya no existe."] };
+    doc.adjuntos = [...(doc.adjuntos || []), ...nuevos]; store.put(col, doc);
+    audit("Adjuntó", col === "ventas" ? "Ventas" : "Compras", `${nuevos.length} evidencia${nuevos.length === 1 ? "" : "s"} a ${col === "ventas" ? "la factura" : "la compra"} #${doc.num}: ${nuevos.map(a => a.nombre).join(", ")}`);
+  }
+  if (errores.length) toast(errores.join(" · "), "err");
+  return { nuevos, errores };
+}
+async function verEvidencia(a) {
+  const w = window.open("", "_blank");
+  try {
+    let url;
+    if (a.data) url = URL.createObjectURL(await (await fetch(a.data)).blob());
+    else { const { data, error } = await cloud.sb.storage.from(EVI_BUCKET).createSignedUrl(a.ruta, 600); if (error) throw new Error(error.message); url = data.signedUrl; }
+    if (w) w.location.href = url; else location.assign(url);
+  } catch (e) { if (w) w.close(); toast("No se pudo abrir la evidencia: " + e.message, "err"); }
+}
+async function borrarEvidencia(col, docId, aid) {
+  const doc = store.get(col, docId), a = (doc?.adjuntos || []).find(x => x.id === aid); if (!a) return false;
+  if (!await confirmBox(`Se eliminará la evidencia <b>${esc(a.nombre)}</b>. Esta acción no se puede deshacer.`, { ok: "Eliminar", danger: true, title: "Eliminar evidencia" })) return false;
+  try {
+    if (a.ruta && cloud.on) { const { error } = await cloud.sb.storage.from(EVI_BUCKET).remove([a.ruta]); if (error) throw new Error(error.message); }
+    const d2 = store.get(col, docId); d2.adjuntos = (d2.adjuntos || []).filter(x => x.id !== aid); store.put(col, d2);
+    audit("Eliminó evidencia", col === "ventas" ? "Ventas" : "Compras", `${a.nombre} de ${col === "ventas" ? "la factura" : "la compra"} #${d2.num}`); toast("Evidencia eliminada"); return true;
+  } catch (e) { toast("No se pudo eliminar: " + e.message, "err"); return false; }
+}
+const puedeAdjuntar = col => can(col === "ventas" ? "venta-nueva" : "compra-nueva");
+const eviIcono = a => a.tipo === "application/pdf" ? `<span class="evi-ic pdf">PDF</span>` : `<span class="evi-ic img">IMG</span>`;
+function evidenciasHTML(col, doc) {
+  const L = doc.adjuntos || [], add = puedeAdjuntar(col);
+  return `<section class="evi" data-evi><div class="evi-h"><h3 style="margin:0">Evidencias</h3><span class="small muted">${L.length ? L.length + (L.length === 1 ? " archivo" : " archivos") : col === "compras" ? "Factura del proveedor, conduce, recibo…" : "Conduce firmado, comprobante de pago, fotos…"}</span>
+    ${add ? `<label class="btn sm" style="margin-left:auto">${ic("i-plus")}Agregar<input type="file" accept="application/pdf,image/*" multiple data-evi-add hidden></label>` : ""}</div>
+    ${L.length ? `<div class="evi-list">${L.map(a => `<div class="evi-row">${eviIcono(a)}<span class="evi-nm"><b>${esc(a.nombre)}</b><small class="muted">${eviTam(a.tam || 0)} · ${fdate(a.fecha)} · ${esc(a.usuario || "")}</small></span><button class="btn sm" data-evi-ver="${a.id}">Ver</button>${can("anular") || a.usuario === S.user.nombre ? `<button class="btn sm icon ghost danger" data-evi-del="${a.id}" title="Eliminar evidencia" aria-label="Eliminar evidencia">${ic("i-trash")}</button>` : ""}</div>`).join("")}</div>` : ""}
+    <p class="small muted" data-evi-msg style="margin:6px 0 0;display:none"></p></section>`;
+}
+function bindEvidencias(root, col, docId, reabrir) {
+  const box = $("[data-evi]", root); if (!box) return;
+  const doc = () => store.get(col, docId);
+  box.addEventListener("click", async e => {
+    const v = e.target.closest("[data-evi-ver]"); if (v) { const a = (doc()?.adjuntos || []).find(x => x.id === v.dataset.eviVer); if (a) verEvidencia(a); return; }
+    const d = e.target.closest("[data-evi-del]"); if (d && await borrarEvidencia(col, docId, d.dataset.eviDel)) reabrir();
+  });
+  $("[data-evi-add]", box)?.addEventListener("change", async e => {
+    const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
+    const msg = $("[data-evi-msg]", box); msg.style.display = ""; msg.textContent = `Subiendo ${files.length} archivo${files.length === 1 ? "" : "s"}…`;
+    const r = await subirEvidencias(col, docId, files); msg.style.display = "none";
+    if (r.nuevos.length) { toast(r.nuevos.length === 1 ? "Evidencia agregada" : `${r.nuevos.length} evidencias agregadas`); reabrir(); }
+  });
+}
+/* Evidencias pendientes en el editor: se suben al guardar el documento */
+function eviEditorHTML(col, d) {
+  const prev = (d.adjuntos || []).length;
+  return `<section class="panel" data-evip><header><h2>Evidencias</h2><span class="small muted">PDF o imágenes · se suben al guardar</span></header>
+    ${prev ? `<p class="small muted" style="margin-top:0">${ic("i-check").replace("<svg", '<svg style="width:14px;height:14px;vertical-align:-2px"')} Ya tiene ${prev} evidencia${prev === 1 ? "" : "s"}; se administran desde el detalle.</p>` : ""}
+    <div class="evi-list" data-evip-list></div>
+    <label class="addline" style="cursor:pointer">${ic("i-plus")}${col === "compras" ? "Adjuntar factura del proveedor u otra evidencia" : "Adjuntar evidencia (conduce, comprobante, fotos…)"}<input type="file" accept="application/pdf,image/*" multiple data-evip-add hidden></label></section>`;
+}
+function bindEviEditor(el, d) {
+  const box = $("[data-evip]", el); if (!box) return;
+  const pend = []; Object.defineProperty(d, "_pend", { value: pend, enumerable: false, writable: true });
+  const draw = () => { $("[data-evip-list]", box).innerHTML = pend.map((f, i) => `<div class="evi-row">${eviIcono({ tipo: /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name) ? "application/pdf" : "image" })}<span class="evi-nm"><b>${esc(f.name)}</b><small class="muted">${eviTam(f.size)} · pendiente</small></span><button class="btn sm icon ghost" data-evip-rm="${i}" aria-label="Quitar">${ic("i-x")}</button></div>`).join(""); };
+  $("[data-evip-add]", box).addEventListener("change", e => { pend.push(...e.target.files); e.target.value = ""; draw(); });
+  box.addEventListener("click", e => { const b = e.target.closest("[data-evip-rm]"); if (b) { pend.splice(+b.dataset.evipRm, 1); draw(); } });
+}
+async function subirPendientes(col, doc, d) {
+  if (!d._pend?.length) return doc;
+  const r = await subirEvidencias(col, doc.id, d._pend);
+  if (r.errores.length) toast(`${col === "ventas" ? "La factura" : "La compra"} se guardó, pero ${r.errores.length === 1 ? "una evidencia no se pudo subir" : r.errores.length + " evidencias no se pudieron subir"}. Puedes agregarla${r.errores.length === 1 ? "" : "s"} desde el detalle.`, "err");
+  return store.get(col, doc.id) || doc;
+}
+
 function ventaDetail(v, fresh) {
   const c = cliente(v.clienteId); const venc = v.estado === "Pendiente" && v.vence && v.vence < today();
   const notas = store.all("notas").filter(n => n.ventaId === v.id && n.estado !== "Anulada");
@@ -2260,6 +2408,7 @@ function ventaDetail(v, fresh) {
     <dl class="dl"><dt>Cliente</dt><dd>${esc(c.nombre)}${c.rnc ? ` · ${esc(c.rnc)}` : ""}</dd><dt>Fecha</dt><dd>${fdate(v.fecha)}</dd>${v.ncf ? `<dt>Comprobante</dt><dd>${esc(v.ncf)} · ${esc(NCF_TIPOS[v.ncf.slice(0, 3)] || "")}</dd>` : ""}${v.condicion === "Crédito" ? `<dt>Vence</dt><dd class="${venc ? "down" : ""}">${fdate(v.vence)}</dd>` : ""}<dt>Facturó</dt><dd>${esc(v.usuario)}${v.editadaPor ? ` <small class="muted">· editada por ${esc(v.editadaPor)} el ${fdate(v.editadaEl)}</small>` : ""}</dd>${v.cotizacionId ? `<dt>Origen</dt><dd>Cotización #${store.get("cotizaciones", v.cotizacionId)?.num || "—"}</dd>` : ""}${isExp && v.emb?.booking ? `<dt>Embarque</dt><dd>${esc([v.emb.incoterm, v.emb.puertoDestino, v.emb.booking, v.emb.contenedor].filter(Boolean).join(" · "))}</dd>` : ""}${v.notas ? `<dt>Notas</dt><dd style="font-weight:400">${esc(v.notas)}</dd>` : ""}</dl>
     ${linesTable(v, can("finanzas.ver"))}
     ${can("finanzas.ver") && v.estado !== "Anulada" ? `<p class="small muted" style="text-align:right;margin:6px 0 0">Ganancia bruta: <b>${money(subDOP(v) - costoVenta(v))}</b></p>` : ""}
+    ${evidenciasHTML("ventas", v)}
     ${notas.length ? `<h3 style="margin:18px 0 8px">Notas de crédito</h3><div class="tbl-wrap"><table class="t"><tbody>${notas.map(n => `<tr class="click" data-nota="${n.id}"><td>NC #${n.num}${n.ncf ? " · " + esc(n.ncf) : ""}</td><td>${fdate(n.fecha)}</td><td>${esc(n.motivo || "")}</td><td class="n"><b>${money(n.total, n.moneda)}</b></td></tr>`).join("")}</tbody></table></div>` : ""}
     ${v.estado !== "Anulada" ? `<h3 style="margin:18px 0 8px">Pagos</h3>${(v.abonos || []).length ? `<div class="tbl-wrap"><table class="t"><tbody>${v.abonos.map((a, i) => `<tr><td>${fdate(a.fecha)}</td><td>${esc(a.metodo)}</td><td class="muted">${esc(a.usuario || "")}</td><td class="n"><b>${money(a.monto, v.moneda)}</b></td>${borraPagos ? `<td class="n" style="width:44px"><button class="btn sm icon ghost danger" data-delabono="${i}" title="Eliminar este pago" aria-label="Eliminar este pago">${ic("i-trash")}</button></td>` : ""}</tr>`).join("")}</tbody></table></div>` : `<p class="muted small" style="margin:0">Sin pagos registrados.</p>`}
     <p style="text-align:right;margin:8px 0 0">Saldo pendiente: <b class="${saldo(v) > 0 ? "down" : "up"}">${money(saldo(v), v.moneda)}</b></p>` : `<div class="note" style="margin-top:14px">${ic("i-alert")}<span>Factura anulada${v.anuladaPor ? " por " + esc(v.anuladaPor) : ""}.${v.lineas.some(l => !esServicio(producto(l.productoId))) ? " Las existencias de los productos fueron devueltas al inventario." : ""}</span></div>`}`,
@@ -2271,6 +2420,7 @@ function ventaDetail(v, fresh) {
       ${editable ? `<button class="btn" data-editar>${ic("i-edit")}Editar</button>` : ""}
       ${v.estado === "Pendiente" && can("pagos") ? `<button class="btn pri" data-abono>${ic("i-cash")}Registrar pago</button>` : ""}<button class="btn" data-print>${ic("i-print")}Imprimir</button>` });
   m.$("[data-print]").onclick = () => printDoc("venta", v);
+  bindEvidencias(m.el, "ventas", v.id, () => { m.close(); ventaDetail(store.get("ventas", v.id)); });
   m.$("[data-editar]")?.addEventListener("click", () => { m.close(); go("venta-nueva", { editVenta: v.id }); });
   $$("[data-delabono]", m.el).forEach(b => b.onclick = async () => {
     const i = +b.dataset.delabono, a = v.abonos[i]; const caja = store.all("cajas").find(x => x.fecha === a.fecha);
@@ -2310,12 +2460,16 @@ function abonoForm(v) {
 }
 function compraDetail(c) {
   const p = proveedor(c.proveedorId); const pagos = pagosCompra(c); const sal = saldoCompra(c);
+  const lotUsado = feat("lotes") && c.lineas.some(l => { const lt = store.get("lotes", l.loteId); return lt && lt.disponible < lt.cantidad - 1e-9; });
+  const editable = c.estado !== "Anulada" && !pagos.length && !lotUsado && can("compra-nueva");
   const m = modal({ title: "Compra #" + c.num, size: "wide", body: `<div style="display:flex;gap:8px;margin-bottom:12px">${estadoChip(c.estado)}${c.moneda === "USD" ? `<span class="chip plain info">US$ · tasa ${qty(c.tasa)}</span>` : ""}<span class="chip plain">${esc(c.condicion)}${c.metodo ? " · " + esc(c.metodo) : ""}</span></div>
-    <dl class="dl"><dt>Proveedor</dt><dd>${esc(p.nombre)}</dd><dt>Fecha</dt><dd>${fdate(c.fecha)}</dd><dt>Comprobante</dt><dd>${esc(c.documento || "—")}</dd><dt>Registró</dt><dd>${esc(c.usuario)}</dd>${c.notas ? `<dt>Notas</dt><dd style="font-weight:400">${esc(c.notas)}</dd>` : ""}</dl>${linesTable(c)}
+    <dl class="dl"><dt>Proveedor</dt><dd>${esc(p.nombre)}</dd><dt>Fecha</dt><dd>${fdate(c.fecha)}</dd><dt>Comprobante</dt><dd>${esc(c.documento || "—")}</dd><dt>Registró</dt><dd>${esc(c.usuario)}${c.editadaPor ? ` <small class="muted">· editada por ${esc(c.editadaPor)} el ${fdate(c.editadaEl)}</small>` : ""}</dd>${c.notas ? `<dt>Notas</dt><dd style="font-weight:400">${esc(c.notas)}</dd>` : ""}</dl>${linesTable(c)}
     ${c.estado !== "Anulada" ? `<h3 style="margin:18px 0 8px">Pagos al proveedor</h3>${pagos.length ? `<div class="tbl-wrap"><table class="t"><tbody>${pagos.map((x, i) => `<tr><td>${fdate(x.fecha)}</td><td>${esc(x.metodo)}${x.referencia ? ` · <span class="muted">${esc(x.referencia)}</span>` : ""}</td><td class="muted">${esc(x.usuario || "")}</td><td class="n"><b>${money(x.monto, c.moneda)}</b></td>${can("anular") ? `<td class="n" style="width:44px"><button class="btn sm icon ghost danger" data-delpago="${i}" title="Eliminar este pago" aria-label="Eliminar este pago">${ic("i-trash")}</button></td>` : ""}</tr>`).join("")}</tbody></table></div>` : `<p class="muted small" style="margin:0">Sin pagos registrados.</p>`}
-    <p style="text-align:right;margin:8px 0 0">Pagado: <b>${money(pagadoCompra(c), c.moneda)}</b> · Saldo pendiente: <b class="${sal > 0 ? "down" : "up"}">${money(sal, c.moneda)}</b>${c.moneda === "USD" ? ` <small class="muted">(tasa ${qty(c.tasa)} · ${money(saldoCompraDOP(c))})</small>` : ""}</p>` : ""}`,
-    foot: `${can("anular") && c.estado !== "Anulada" ? `<button class="btn danger" data-anular style="margin-right:auto">Anular</button>` : ""}${c.estado !== "Anulada" && sal > 0 && can("pagos") ? `<button class="btn pri" data-pagar>${ic("i-cash")}Registrar pago</button>` : ""}<button class="btn" data-print>${ic("i-print")}Imprimir</button>` });
+    <p style="text-align:right;margin:8px 0 0">Pagado: <b>${money(pagadoCompra(c), c.moneda)}</b> · Saldo pendiente: <b class="${sal > 0 ? "down" : "up"}">${money(sal, c.moneda)}</b>${c.moneda === "USD" ? ` <small class="muted">(tasa ${qty(c.tasa)} · ${money(saldoCompraDOP(c))})</small>` : ""}</p>` : ""}${evidenciasHTML("compras", c)}`,
+    foot: `${can("anular") && c.estado !== "Anulada" ? `<button class="btn danger" data-anular style="margin-right:auto">Anular</button>` : ""}${editable ? `<button class="btn" data-editar>${ic("i-edit")}Editar</button>` : ""}${c.estado !== "Anulada" && sal > 0 && can("pagos") ? `<button class="btn pri" data-pagar>${ic("i-cash")}Registrar pago</button>` : ""}<button class="btn" data-print>${ic("i-print")}Imprimir</button>` });
   m.$("[data-print]").onclick = () => printDoc("compra", c);
+  m.$("[data-editar]")?.addEventListener("click", () => { m.close(); go("compra-nueva", { editCompra: c.id }); });
+  bindEvidencias(m.el, "compras", c.id, () => { m.close(); compraDetail(store.get("compras", c.id)); });
   $$("[data-delpago]", m.el).forEach(bt => bt.onclick = async () => {
     const i = +bt.dataset.delpago, x = pagosCompra(c)[i]; const caja = store.all("cajas").find(k => k.fecha === x.fecha);
     if (!await confirmBox(`Se eliminará el pago de <b>${money(x.monto, c.moneda)}</b> (${esc(x.metodo || "")}, ${fdate(x.fecha)}) y la compra volverá a tener ese saldo pendiente.${caja && x.metodo === "Efectivo" ? `<br><br><b>Atención:</b> la caja del ${fdate(x.fecha)} ya fue cerrada; su cuadre cambiará.` : ""}`, { ok: "Eliminar pago", danger: true, title: "Eliminar pago" })) return;

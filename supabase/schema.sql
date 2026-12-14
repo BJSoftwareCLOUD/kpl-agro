@@ -185,6 +185,9 @@ begin
     end if;
     if cu is not null and dl > 0 then
       co := round((greatest(st, 0) * co + dl * cu) / nullif(greatest(st, 0) + dl, 0), 2);
+    elsif cu is not null and dl < 0 and coalesce((it->>'revertir')::boolean, false) and st + dl > 0 then
+      -- Al editar una compra: quita del costo promedio el aporte de la compra original
+      co := round((st * co + dl * cu) / (st + dl), 2);
     end if;
     nv := coalesce((d->>'v')::integer, 0) + 1;
     d := jsonb_set(d, '{stock}', to_jsonb(round(st + dl, 3)));
@@ -468,6 +471,38 @@ select id, (data->>'fecha')::timestamptz as fecha, data->>'usuario' as usuario, 
 
 -- Fin del script
 
+
+-- ---------------------------------------------------------------------
+-- Evidencias: archivos PDF e imágenes adjuntos a compras y ventas.
+-- Se guardan en un espacio privado de Supabase Storage llamado "evidencias".
+-- Solo los usuarios activos del sistema pueden verlos (con enlaces temporales).
+-- Suben quienes pueden facturar o registrar compras; borran quienes pueden
+-- anular o quien subió el archivo.
+-- ---------------------------------------------------------------------
+do $$
+declare dueno text;
+begin
+  if to_regclass('storage.objects') is null or to_regclass('storage.buckets') is null then
+    raise notice 'Supabase Storage no está disponible: se omite el espacio de evidencias.';
+    return;
+  end if;
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('evidencias', 'evidencias', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+  on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+  dueno := case when exists (select 1 from information_schema.columns where table_schema = 'storage' and table_name = 'objects' and column_name = 'owner_id')
+                then 'owner_id = (select auth.uid())::text' else 'owner = (select auth.uid())' end;
+
+  execute 'drop policy if exists "evidencias_leer" on storage.objects';
+  execute 'drop policy if exists "evidencias_subir" on storage.objects';
+  execute 'drop policy if exists "evidencias_borrar" on storage.objects';
+  execute $p$create policy "evidencias_leer" on storage.objects for select to authenticated
+           using (bucket_id = 'evidencias' and public.mi_rol() is not null)$p$;
+  execute $p$create policy "evidencias_subir" on storage.objects for insert to authenticated
+           with check (bucket_id = 'evidencias' and (public.tiene_permiso('venta-nueva') or public.tiene_permiso('compra-nueva')))$p$;
+  execute format($p$create policy "evidencias_borrar" on storage.objects for delete to authenticated
+           using (bucket_id = 'evidencias' and (public.tiene_permiso('anular') or %s))$p$, dueno);
+end $$;
 
 -- Las vistas de consulta se pueden leer con la sesión del usuario (respetan las mismas reglas)
 grant select on all tables in schema public to authenticated;

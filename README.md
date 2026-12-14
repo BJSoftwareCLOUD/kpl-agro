@@ -119,6 +119,24 @@ Las vistas previas de Vercel pueden pedir iniciar sesión en Vercel (**Deploymen
 - **Compras:** también se pueden registrar en dólares, con su tasa. Los pagos al proveedor se hacen en la moneda de la compra. Inventario, costo promedio, contabilidad, 606, caja, CxP y reportes usan el equivalente en pesos a la tasa de cada compra.
 - **Diferencias cambiarias:** no se calculan; los cobros y pagos se convierten a la tasa del documento.
 
+## Evidencias (PDF e imágenes en compras y ventas)
+
+- **Adjuntar al crear:** al registrar una compra o una factura, en el panel **Evidencias** se pueden adjuntar PDF o imágenes (factura del proveedor, conduce, comprobante de pago, fotos). Se suben al guardar.
+- **Administrar después:** en el detalle de cada compra o factura, sección **Evidencias**, se agregan, se ven o se eliminan. En las listas, el ícono 📎 indica cuántas tiene cada documento.
+- **Imágenes:** se reducen automáticamente para que pesen poco.
+- **Límites:** cada archivo puede pesar hasta 10 MB en la nube y hasta 900 KB en modo demostración.
+- **Dónde se guardan:** en la nube, en un espacio privado de Supabase Storage llamado `evidencias`; se abren con enlaces temporales y solo para usuarios activos del sistema.
+- **Permisos:** suben quienes pueden facturar o registrar compras; eliminan quienes pueden anular o quien subió el archivo. Todo queda en la bitácora.
+- **Requisito:** ejecutar el `schema.sql` actualizado, que crea el espacio `evidencias` y sus reglas. `verificar.sql` muestra "Espacio de evidencias: OK".
+
+## Editar facturas y compras
+
+- **Facturas de venta:** se pueden editar mientras no tengan pagos ni notas de crédito. Se conserva el número, el inventario se ajusta con la diferencia y, si ya tenían NCF, el comprobante no cambia.
+- **Compras:** se pueden editar mientras no tengan pagos y ninguna parte de sus lotes se haya vendido. Al guardar, el sistema revierte la compra original (existencias, costo promedio y lotes) y aplica la corregida, con el mismo número.
+- **Con pagos:** un administrador (permiso de anular) puede eliminar los pagos desde el detalle; con eso aparece el botón **Editar**. Las compras y facturas de contado registran su pago al guardarse.
+- **Registro:** cada edición queda en la bitácora y en el detalle se indica quién la editó y cuándo.
+- **Costo exacto:** la reversión exacta del costo en la nube requiere el `schema.sql` actualizado.
+
 ## Funciones opcionales
 
 En **Configuración → Funciones**, el cliente activa solo lo que va a usar. Lo desactivado se oculta del menú y de los formularios, y los datos ya guardados se conservan.
