@@ -168,9 +168,9 @@ body.prueba{box-shadow:inset 0 3px 0 #E5672A}
 .nav .grp .chev{width:14px;height:14px;transition:transform .2s;opacity:.7}
 .nav .ngrp.cerrado .grp .chev{transform:rotate(-90deg)}
 .nav .ngrp.cerrado .nitems{display:none}
-.mini-btn{display:none}
+.icon-btn.mini-btn{display:none}
 @media (min-width:981px){
-  .mini-btn{display:grid}
+  .icon-btn.mini-btn{display:grid}
   .app{transition:grid-template-columns .2s}
   .app.mini{grid-template-columns:72px 1fr}
   .app.mini .brand{padding:16px 0 10px;justify-content:center;flex-direction:column;gap:8px}
@@ -540,7 +540,7 @@ select.input.pg-size{height:32px;width:auto;padding:0 8px;font-size:.82rem;margi
   .span2{grid-column:auto}
   .g4.keep2,.g3.keep2{grid-template-columns:1fr 1fr}
   .kpis{grid-template-columns:1fr 1fr}.kpi.feature{grid-column:1/-1}
-  .kpi .val{font-size:1.12rem;white-space:normal;overflow-wrap:anywhere}
+  .kpi .val{font-size:min(1.12rem,3.9vw);letter-spacing:-.03em;white-space:nowrap;overflow:visible}
   .kpi.feature .val{font-size:1.6rem}
   .pgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .pcard .bd{padding:10px}
@@ -640,8 +640,8 @@ const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
    PRUEBA usa su propia base de Supabase; si se deja vacía, trabaja en modo demostración (datos solo en ese navegador).
    Así un mismo index.html sirve para los dos ambientes y lo que se prueba nunca toca producción. */
 const HOSTS_LIVE = ["kpl-agro.vercel.app"];              // agrega aquí el dominio propio si algún día se usa uno en vercel.app
-const SUPABASE_URL_PRUEBA = "";                          // Ej.: "https://xyzprueba.supabase.co"
-const SUPABASE_ANON_KEY_PRUEBA = "";
+const SUPABASE_URL_PRUEBA = "https://kyfcdmlcublvmkjodhdn.supabase.co";                          // Ej.: "https://xyzprueba.supabase.co"
+const SUPABASE_ANON_KEY_PRUEBA = "sb_publishable_b1RZx0YTHg08jHtWCtxPmA_VGWC3a1L";
 const AMBIENTE = (() => { const h = location.hostname || ""; if (!h || h === "localhost" || h.startsWith("127.") || h.endsWith(".local")) return "prueba"; if (HOSTS_LIVE.includes(h)) return "live"; if (h.endsWith(".vercel.app")) return "prueba"; return "live"; })();
 
 /* ---------------- Utilidades ---------------- */
@@ -1508,7 +1508,7 @@ function render() {
 }
 
 /* ---------------- Login ---------------- */
-const APP_VERSION = "2026.12.14-1";
+const APP_VERSION = "2026.12.28-1";
 const VENDOR = { nombre: "SP BJ SOFTWARE", instagram: "@bjsoftware", telefono: "849-473-3173" };
 /* Logo de BJ Software: hexágono con cubo */
 const bjHex = (size = 40) => `<svg viewBox="0 0 64 64" width="${size}" height="${size}" role="img" aria-label="BJ Software"><polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" fill="none" stroke="#F28C1B" stroke-width="5" stroke-linejoin="round"/><polygon points="32,19 43.5,25.5 32,32 20.5,25.5" fill="#FFB65C"/><polygon points="20.5,25.5 32,32 32,45 20.5,38.5" fill="#F59B2E"/><polygon points="43.5,25.5 32,32 32,45 43.5,38.5" fill="#DB720C"/></svg>`;
