@@ -512,6 +512,36 @@ end $$;
 -- Las vistas de consulta se pueden leer con la sesión del usuario (respetan las mismas reglas)
 grant select on all tables in schema public to authenticated;
 
+-- ---------------------------------------------------------------------
+-- BLANQUEAR LA BASE (Configuración → Respaldo → Zona de peligro)
+--    Borra la información registrada y conserva usuarios, roles, proveedores,
+--    configuración, plan de cuentas, listas de precios (sin precios),
+--    secuencias NCF y tokens de API. La numeración interna vuelve a empezar;
+--    los NCF continúan (un NCF usado no puede repetirse ante la DGII).
+--    Solo un Propietario con sesión iniciada; la API (clave secreta) no puede.
+-- ---------------------------------------------------------------------
+create or replace function public.blanquear(p_frase text)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  conservar text[] := array['usuarios', 'roles', 'proveedores', 'config', 'ncf', 'apitokens', 'cuentas', 'listas'];
+  res jsonb;
+begin
+  if coalesce(auth.jwt()->>'role', '') = 'service_role' or coalesce(public.mi_rol(), '') <> 'Propietario' then
+    raise exception 'Solo el Propietario puede blanquear la base de datos';
+  end if;
+  if p_frase is distinct from 'BLANQUEAR' then raise exception 'Frase de confirmación incorrecta'; end if;
+  select coalesce(jsonb_object_agg(coleccion, n), '{}'::jsonb) into res
+    from (select coleccion, count(*) as n from public.registros where coleccion <> all (conservar) group by coleccion) s;
+  delete from public.registros where coleccion <> all (conservar);
+  update public.registros
+     set data = data || jsonb_build_object('precios', '{}'::jsonb, 'v', coalesce((data->>'v')::int, 0) + 1), updated_at = now()
+   where coleccion = 'listas';
+  delete from public.contadores;
+  return res;
+end $$;
+revoke all on function public.blanquear(text) from public, anon;
+grant execute on function public.blanquear(text) to authenticated;
+
 -- Que la API de Supabase reconozca de inmediato las funciones y vistas nuevas
 notify pgrst, 'reload schema';
 

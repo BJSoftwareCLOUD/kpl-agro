@@ -9,4 +9,5 @@ union all select 'Funciones (deben ser 9)', (select count(distinct p.proname) fr
 union all select 'Seguridad RLS activa', coalesce((select case when relrowsecurity then 'OK' else 'FALTA' end from pg_class where oid = to_regclass('public.registros')), 'FALTA')
 union all select 'Reglas de acceso (deben ser 4)', (select count(*) from pg_policies where schemaname = 'public' and tablename = 'registros')::text
 union all select 'Tiempo real', case when exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'registros') then 'OK' else 'FALTA' end
-union all select 'Espacio de evidencias', case when to_regclass('storage.objects') is null then 'FALTA (sin Storage)' when (select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'evidencias%') = 3 then 'OK' else 'FALTA' end;
+union all select 'Espacio de evidencias', case when to_regclass('storage.objects') is null then 'FALTA (sin Storage)' when (select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'evidencias%') = 3 then 'OK' else 'FALTA' end
+union all select 'Blanquear datos (solo Propietario)', case when to_regprocedure('public.blanquear(text)') is not null then 'OK' else 'FALTA' end;

@@ -139,6 +139,15 @@ Las vistas previas de Vercel pueden pedir iniciar sesión en Vercel (**Deploymen
 - **Registro:** cada edición queda en la bitácora y en el detalle se indica quién la editó y cuándo.
 - **Costo exacto:** la reversión exacta del costo en la nube requiere el `schema.sql` actualizado.
 
+## Blanquear la base de datos
+
+En **Configuración → Respaldo → Zona de peligro** (solo el Propietario) se deja el sistema en blanco para empezar de cero. Borra productos, clientes, facturas, compras, cotizaciones, órdenes, gastos, presupuestos, ajustes, notas de crédito, lotes, cierres de caja, arqueos, asientos manuales y bitácora. Conserva usuarios y roles, proveedores, configuración de la empresa, plan de cuentas, listas de precios (vacías), secuencias NCF y tokens de API.
+
+- Pide escribir **BLANQUEAR** y la contraseña del Propietario; antes de borrar descarga un respaldo completo a la computadora.
+- La numeración interna vuelve a empezar (facturas 1001, compras 501, cotizaciones 301). Los NCF continúan donde van.
+- Los archivos de evidencias se conservan, salvo que se marque borrarlos (no van en el respaldo).
+- Requiere el `schema.sql` actualizado (función `blanquear`). La API no puede usarla.
+
 ## API para integraciones (asistente de IA)
 
 Permite que un asistente de IA u otro sistema consulte y registre clientes, proveedores, productos, facturas, cobros, compras, pagos y gastos, con las mismas reglas del sistema. Documentación completa en `API.md`; especificación para importar en plataformas de IA en `api/openapi.json`.
