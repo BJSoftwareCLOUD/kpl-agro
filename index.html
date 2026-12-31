@@ -1508,7 +1508,7 @@ function render() {
 }
 
 /* ---------------- Login ---------------- */
-const APP_VERSION = "2026.12.28-1";
+const APP_VERSION = "2026.12.31-1";
 const VENDOR = { nombre: "SP BJ SOFTWARE", instagram: "@bjsoftware", telefono: "849-473-3173" };
 /* Logo de BJ Software: hexágono con cubo */
 const bjHex = (size = 40) => `<svg viewBox="0 0 64 64" width="${size}" height="${size}" role="img" aria-label="BJ Software"><polygon points="32,5 55.4,18.5 55.4,45.5 32,59 8.6,45.5 8.6,18.5" fill="none" stroke="#F28C1B" stroke-width="5" stroke-linejoin="round"/><polygon points="32,19 43.5,25.5 32,32 20.5,25.5" fill="#FFB65C"/><polygon points="20.5,25.5 32,32 32,45 20.5,38.5" fill="#F59B2E"/><polygon points="43.5,25.5 32,32 32,45 43.5,38.5" fill="#DB720C"/></svg>`;
@@ -4046,6 +4046,58 @@ function userForm(u) {
 }
 
 /* ---------------- Configuración ---------------- */
+/* ---------- Blanquear la base (Configuración → Respaldo → Zona de peligro) ---------- */
+const BLANQ_CONSERVA = ["usuarios", "roles", "proveedores", "ncf", "apitokens", "cuentas", "listas"];
+const BLANQ_NOMBRES = { productos: "Productos y servicios", clientes: "Clientes", ventas: "Facturas", compras: "Compras", cotizaciones: "Cotizaciones", ordenes: "Órdenes", gastos: "Gastos", presupuestos: "Presupuestos", ajustes: "Ajustes de inventario", notas: "Notas de crédito", lotes: "Lotes", cajas: "Cierres de caja", bitacora: "Bitácora", arqueos: "Arqueos", asientos: "Asientos manuales" };
+const esPropietario = () => S.user?.rol === "Propietario";
+function blanquearHTML() {
+  if (!esPropietario()) return "";
+  return `<section class="panel" style="margin-top:16px;border-color:var(--chili)"><header><h2 style="color:var(--chili)">Zona de peligro</h2><span class="chip ${AMBIENTE === "live" ? "bad" : "warn"}">${AMBIENTE === "live" ? "PRODUCCIÓN" : "PRUEBA"}</span></header>
+    <p class="muted" style="margin-top:0">Deja el sistema en blanco para empezar de cero: borra productos, clientes, facturas, compras, gastos, inventario, lotes, cajas, contabilidad manual y bitácora. Se conservan los usuarios y roles, los proveedores, la configuración de la empresa, el plan de cuentas, las secuencias NCF y los tokens de API.</p>
+    <button class="btn danger" data-blanq>${ic("i-trash")}Blanquear base de datos</button></section>`;
+}
+async function blanquearBase() {
+  if (!esPropietario()) return toast("Solo el Propietario puede blanquear la base de datos.", "err");
+  const borrar = COLS.filter(c => !BLANQ_CONSERVA.includes(c));
+  const filas = borrar.map(c => [c, store.all(c).length]).filter(([, n]) => n);
+  const total = filas.reduce((a, [, n]) => a + n, 0);
+  const adjuntos = borrar.flatMap(c => store.all(c).flatMap(d => (d.adjuntos || []).map(a => a.ruta).filter(Boolean)));
+  const amb = AMBIENTE === "live" ? `<b style="color:var(--chili)">PRODUCCIÓN (${esc(location.hostname)})</b>` : `<b>PRUEBA</b>`;
+  const m = modal({ title: "Blanquear base de datos", body: `<div class="note" style="margin-bottom:12px">${ic("i-alert")}<span>Vas a borrar la información de ${amb}. <b>No se puede deshacer</b> desde el sistema; antes se descarga un respaldo automático a esta computadora.</span></div>
+    <div class="grid g2" style="gap:12px;margin-bottom:12px"><div><b class="small">Se borra (${total.toLocaleString("en-US")} registros)</b><ul class="small" style="margin:6px 0 0;padding-left:18px">${filas.length ? filas.map(([c, n]) => `<li>${esc(BLANQ_NOMBRES[c] || c)}: ${n.toLocaleString("en-US")}</li>`).join("") : "<li>No hay registros que borrar</li>"}</ul></div>
+      <div><b class="small">Se conserva</b><ul class="small" style="margin:6px 0 0;padding-left:18px"><li>Usuarios y roles</li><li>Proveedores</li><li>Configuración de la empresa y plan de cuentas</li><li>Listas de precios (vacías)</li><li>Secuencias NCF (continúan donde van)</li><li>Tokens de API</li></ul></div></div>
+    <p class="small muted" style="margin:0 0 12px">La numeración vuelve a empezar: facturas desde 1001, compras desde 501, cotizaciones desde 301. Los NCF no se reinician porque un comprobante usado no puede repetirse ante la DGII.</p>
+    ${adjuntos.length && cloud.on ? `<label class="switch" style="margin-bottom:12px"><input type="checkbox" data-bevi> Borrar también los ${adjuntos.length} archivos de evidencia (PDF e imágenes). Los archivos no van en el respaldo: si los borras no se pueden recuperar.</label>` : ""}
+    <form class="grid" data-f autocomplete="off"><label class="field"><span>Escribe <b>BLANQUEAR</b> para confirmar</span><input class="input" name="frase" autocomplete="off" spellcheck="false"></label>
+    ${cloud.on ? `<label class="field"><span>Tu contraseña</span><input class="input" type="password" name="clave" autocomplete="current-password"></label>` : ""}</form>`,
+    foot: `<button class="btn" data-close>Cancelar</button><button class="btn danger" data-go disabled>${ic("i-down")}Descargar respaldo y blanquear</button>` });
+  const F = m.$("[data-f]"), go = m.$("[data-go]");
+  const listo = () => { go.disabled = !(F.frase.value.trim() === "BLANQUEAR" && (!cloud.on || F.clave.value.length > 0)); };
+  F.addEventListener("input", listo); F.addEventListener("submit", e => e.preventDefault());
+  go.onclick = async () => {
+    go.disabled = true; const txt = go.innerHTML; go.innerHTML = "Procesando…";
+    try {
+      if (cloud.on) {
+        const { error } = await cloud.sb.auth.signInWithPassword({ email: S.user.email, password: F.clave.value });
+        if (error) throw new Error("La contraseña no es correcta.");
+      }
+      descargarRespaldo();
+      let res = Object.fromEntries(filas);
+      if (cloud.on) {
+        const { data, error } = await cloud.sb.rpc("blanquear", { p_frase: "BLANQUEAR" });
+        if (error) throw new Error(/Could not find the function|PGRST202/.test(error.message + error.code) ? "Falta ejecutar el schema.sql actualizado en Supabase." : error.message);
+        res = data || res;
+        if (m.$("[data-bevi]")?.checked) for (let i = 0; i < adjuntos.length; i += 100) { const { error: e2 } = await cloud.sb.storage.from(EVI_BUCKET).remove(adjuntos.slice(i, i + 100)); if (e2) console.warn(e2); }
+      }
+      borrar.forEach(c => { store.data[c] = []; });
+      store.all("listas").forEach(l => { l.precios = {}; }); store.save();
+      const n = Object.values(res).reduce((a, x) => a + (+x || 0), 0);
+      audit("Blanqueó", "Respaldo", `Base de datos en blanco (${AMBIENTE === "live" ? "producción" : "prueba"}): ${n} registros borrados${m.$("[data-bevi]")?.checked ? " y " + adjuntos.length + " archivos de evidencia" : ""}. Se descargó respaldo.`);
+      m.close(); location.hash = "dashboard"; route(); toast(`Listo: ${n.toLocaleString("en-US")} registros borrados. El respaldo quedó en tus descargas.`);
+    } catch (e) { go.innerHTML = txt; listo(); toast(e.message || "No se pudo blanquear.", "err"); }
+  };
+}
+
 /* ---------- Configuración → API (tokens para integraciones, por ejemplo una IA) ---------- */
 const API_PERMISOS = [["leer", "Consultar datos", "Leer clientes, proveedores, productos, facturas, compras y gastos"], ["clientes", "Clientes", "Crear y modificar clientes"], ["proveedores", "Proveedores", "Crear y modificar proveedores"], ["productos", "Productos", "Crear y modificar productos y servicios (no la existencia)"],
   ["ventas", "Facturar", "Emitir facturas: descuenta inventario y toma NCF"], ["cobros", "Cobros", "Registrar cobros a facturas"], ["compras", "Compras", "Registrar compras: suma inventario y crea lotes"], ["pagos", "Pagos a proveedores", "Registrar pagos a compras"], ["gastos", "Gastos", "Registrar gastos"]];
@@ -4221,6 +4273,7 @@ VIEWS.config = el => {
     ${cloud.on && !store.all("productos").length && !store.all("ventas").length ? `<section class="panel" style="margin-top:16px"><header><h2>Cargar datos</h2></header><p class="muted" style="margin-top:0">Si empiezas con la base vacía, puedes cargar los datos de ejemplo para probar, o importar un respaldo desde la pestaña Respaldo.</p><button class="btn" data-seedcloud>Cargar datos de ejemplo en la nube</button></section>` : ""}` : ""}
   ${tab === "datos" ? `<section class="panel"><header><h2>Respaldo</h2></header><p class="muted" style="margin-top:0">Descarga una copia de toda la información (productos, clientes, facturas, fotos, etc.) en un archivo JSON. Guárdala en un lugar seguro.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" data-exp>${ic("i-down")}Descargar respaldo</button><label class="btn">${ic("i-up")}Restaurar desde archivo<input type="file" accept=".json,application/json" hidden data-imp></label></div></section>
+    ${blanquearHTML()}
     ${!cloud.on ? `<section class="panel" style="margin-top:16px"><header><h2>Datos de demostración</h2></header><p class="muted" style="margin-top:0">Borra todo lo de este navegador y vuelve a cargar los datos de ejemplo.</p><button class="btn danger" data-reset>Restablecer demostración</button></section>` : ""}` : ""}
   </div>`;
   $("[data-tabs]", el).onclick = e => { const b = e.target.closest("button"); if (b) { S.cfgTab = b.dataset.t; route(); } };
@@ -4249,6 +4302,7 @@ VIEWS.config = el => {
     try { const n = await cloud.pushAll(); toast(`${n} registros cargados`); render(); } catch (x) { toast("No se pudo cargar: " + x.message, "err"); }
   });
   $("[data-exp]", el)?.addEventListener("click", descargarRespaldo);
+  $("[data-blanq]", el)?.addEventListener("click", blanquearBase);
   $("[data-imp]", el)?.addEventListener("change", async e => {
     const f = e.target.files[0]; if (!f) return;
     try { const j = JSON.parse(await f.text()); if (!j.data || !j.data.productos) throw new Error("formato");
